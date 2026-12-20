@@ -30,6 +30,8 @@ Route::controller(PublicSiteController::class)->group(function () {
 // ==================== UNIFIED PORTAL AUTH ====================
 Route::middleware('guest')->group(function () {
     Route::get('/login', [PortalAuthController::class, 'loginForm'])->name('login');
+    Route::get('/register', [PortalAuthController::class, 'registerForm'])->name('register');
+    Route::post('/register', [PortalAuthController::class, 'register'])->middleware('throttle:6,1')->name('register.store');
     Route::redirect('/staff/login', '/login')->name('login.staff');
     Route::redirect('/portal/login', '/login')->name('login.portal');
     Route::post('/login', [PortalAuthController::class, 'login'])->middleware('throttle:15,1')->name('login.submit');

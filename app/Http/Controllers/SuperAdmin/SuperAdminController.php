@@ -47,7 +47,8 @@ class SuperAdminController extends Controller
     public function users(): View
     {
         return view('superadmin.users', [
-            'users' => User::query()->orderBy('role')->orderBy('name')->paginate(25),
+            'users' => User::query()->orderBy('is_active')->orderByDesc('id')->paginate(25),
+            'pendingCount' => User::query()->where('is_active', false)->count(),
             'roles' => UserRole::cases(),
         ]);
     }

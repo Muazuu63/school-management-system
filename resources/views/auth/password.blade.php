@@ -9,15 +9,15 @@
         @method('PUT')
         <div>
             <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Current Password</label>
-            <input type="password" name="current_password" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+            <x-password-input name="current_password" autocomplete="current-password" />
         </div>
         <div>
             <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">New Password (min 8 chars)</label>
-            <input type="password" name="password" required minlength="8" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+            <x-password-input name="password" minlength="8" autocomplete="new-password" />
         </div>
         <div>
             <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Confirm New Password</label>
-            <input type="password" name="password_confirmation" required minlength="8" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm">
+            <x-password-input name="password_confirmation" minlength="8" autocomplete="new-password" />
         </div>
         <button class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">Update Password</button>
     </form>

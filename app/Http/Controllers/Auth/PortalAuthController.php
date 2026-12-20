@@ -13,17 +13,91 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PortalAuthController extends Controller
 {
+    public const SELF_REGISTER_ROLES = [
+        'student' => 'Student',
+        'parent' => 'Parent / Guardian',
+        'teacher' => 'Teacher',
+        'accountant' => 'Accountant',
+        'librarian' => 'Librarian',
+    ];
+
     public function loginForm(Request $request, MathChallengeService $math): View
     {
         return view('auth.login', [
             'mathQuestion' => $math->generate($request),
         ]);
+    }
+
+    public function registerForm(): View
+    {
+        return view('auth.register', [
+            'roles' => self::SELF_REGISTER_ROLES,
+        ]);
+    }
+
+    public function register(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'role' => ['required', Rule::in(array_keys(self::SELF_REGISTER_ROLES))],
+            'name' => ['required', 'string', 'max:120'],
+            'phone' => [
+                $request->input('role') === 'parent' ? 'required' : 'nullable',
+                'string',
+                'max:30',
+            ],
+            'email' => ['nullable', 'email', 'max:120', 'unique:users,email'],
+            'password' => ['required', 'confirmed', Password::min(8)],
+        ], [
+            'role.in' => 'Invalid account type selected.',
+            'phone.required' => 'Phone number is required for Parent / Guardian accounts.',
+        ]);
+
+        if ($data['role'] === 'parent') {
+            $phoneTaken = User::query()
+                ->where('role', UserRole::Parent->value)
+                ->where('phone', trim((string) $data['phone']))
+                ->exists();
+
+            if ($phoneTaken) {
+                throw ValidationException::withMessages([
+                    'phone' => 'A parent account with this phone number already exists.',
+                ]);
+            }
+        }
+
+        $loginId = $this->generateLoginId($data['role']);
+
+        $user = User::query()->create([
+            'name' => trim($data['name']),
+            'login' => $loginId,
+            'phone' => isset($data['phone']) && trim($data['phone']) !== '' ? trim($data['phone']) : null,
+            'email' => isset($data['email']) && trim($data['email']) !== '' ? trim($data['email']) : null,
+            'role' => $data['role'],
+            'is_active' => false, // Requires Super Admin approval before sign-in
+            'password' => $data['password'],
+        ]);
+
+        AuditLogService::record(
+            'auth.register_requested',
+            'User',
+            $user->id,
+            "New {$data['role']} account requested: {$user->name} (ID: {$loginId})."
+        );
+
+        $loginHint = $data['role'] === 'parent'
+            ? "Phone: {$user->phone} (or ID: {$loginId})"
+            : "Login ID: {$loginId}";
+
+        return redirect()
+            ->route('login')
+            ->with('ok', "Account request submitted! Your {$loginHint}. An administrator will activate your account shortly.");
     }
 
     public function login(Request $request, MathChallengeService $math): RedirectResponse
@@ -57,7 +131,6 @@ class PortalAuthController extends Controller
 
         // Match by login ID (all roles) OR by phone number (parent accounts)
         $user = User::query()
-            ->where('is_active', true)
             ->where(function ($query) use ($identifier) {
                 $query->where('login', $identifier)
                     ->orWhere(function ($q) use ($identifier) {
@@ -71,6 +144,12 @@ class PortalAuthController extends Controller
             RateLimiter::hit($throttleKey, 60);
             throw ValidationException::withMessages([
                 'login' => 'Invalid ID / phone number or password.',
+            ]);
+        }
+
+        if (! $user->is_active) {
+            throw ValidationException::withMessages([
+                'login' => 'Your account is pending admin approval or currently inactive.',
             ]);
         }
 
@@ -112,5 +191,23 @@ class PortalAuthController extends Controller
         AuditLogService::record('auth.password_changed', 'User', $request->user()->id, 'User updated their password.');
 
         return back()->with('ok', 'Password updated successfully.');
+    }
+
+    private function generateLoginId(string $role): string
+    {
+        $prefix = match ($role) {
+            'student' => now()->format('y'),
+            'parent' => 'P',
+            'teacher' => 'T',
+            'accountant' => 'ACC',
+            'librarian' => 'LIB',
+            default => 'U',
+        };
+
+        do {
+            $candidate = $prefix.str_pad((string) random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+        } while (User::query()->where('login', $candidate)->exists());
+
+        return $candidate;
     }
 }

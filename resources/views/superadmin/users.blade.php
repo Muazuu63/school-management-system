@@ -21,6 +21,11 @@
 </div>
 
 <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+    @if(($pendingCount ?? 0) > 0)
+        <div class="px-4 py-3 bg-amber-50 border-b border-amber-200 text-xs font-semibold text-amber-800">
+            {{ $pendingCount }} account(s) are currently inactive / pending approval — listed first below.
+        </div>
+    @endif
     <div class="overflow-x-auto">
         <table class="w-full text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500">
