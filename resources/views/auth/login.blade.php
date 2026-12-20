@@ -18,18 +18,18 @@
             </div>
         @endif
 
-        <form action="{{ route('login.submit') }}" method="POST" class="space-y-4">
+        <form action="{{ route('login.submit') }}" method="POST" autocomplete="off" class="space-y-4">
             @csrf
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">1. User ID / Phone Number</label>
-                <input type="text" name="login" value="{{ old('login') }}" required autofocus placeholder="ID (e.g. 2600001, T1001, admin) or Parent Phone"
+                <input type="text" name="login" value="{{ old('login') }}" required autofocus autocomplete="off" placeholder="ID (e.g. 2600001, T1001, admin) or Parent Phone"
                        class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
             </div>
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">2. Password</label>
-                <x-password-input name="password" placeholder="Enter your password" autocomplete="current-password" />
+                <x-password-input name="password" placeholder="Enter your password" autocomplete="new-password" />
             </div>
 
             <div>
@@ -38,7 +38,7 @@
                     <div class="shrink-0 min-w-[125px] text-center px-3.5 py-2.5 rounded-xl bg-slate-900 text-emerald-300 font-mono font-bold text-sm tracking-wider select-none">
                         {{ $mathQuestion }}
                     </div>
-                    <input type="number" name="math_answer" required inputmode="numeric" placeholder="Answer"
+                    <input type="number" name="math_answer" required inputmode="numeric" autocomplete="off" placeholder="Answer"
                            class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
                 </div>
             </div>
