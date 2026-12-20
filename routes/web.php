@@ -24,6 +24,7 @@ use App\Http\Controllers\Shared\ReportsController;
 use App\Http\Controllers\Shared\ResultCardController;
 use App\Http\Controllers\Shared\SectionManageController;
 use App\Http\Controllers\Shared\TimetableController;
+use App\Http\Controllers\Student\StudentPortalController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
 use App\Http\Controllers\Teacher\BulkClassImportController;
 use App\Http\Controllers\Teacher\TeacherPortalController;
@@ -208,9 +209,13 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
 // ==================== STUDENT PORTAL ====================
 Route::middleware(['auth', 'role:student'])->prefix('student')->name('student.')->group(function () {
     Route::get('/', [RoleDashboardController::class, 'student'])->name('dashboard');
+    Route::get('/classes', [StudentPortalController::class, 'classes'])->name('classes');
+    Route::get('/results', [StudentPortalController::class, 'results'])->name('results');
     Route::get('/timetable', [TimetableController::class, 'student'])->name('timetable');
     Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
     Route::post('/homework/{homework}/submit', [HomeworkController::class, 'submit'])->name('homework.submit');
+    Route::get('/payment-dues', [StudentPortalController::class, 'paymentDues'])->name('payment-dues');
+    Route::get('/payment-details', [StudentPortalController::class, 'paymentDetails'])->name('payment-details');
 });
 
 // ==================== PARENT PORTAL ====================

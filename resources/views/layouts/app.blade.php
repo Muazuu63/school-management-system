@@ -149,8 +149,14 @@
             'student' => [
                 'Student Portal' => [
                     ['label' => 'My Dashboard', 'route' => 'student.dashboard', 'active' => 'student.dashboard', 'icon' => 'home', 'badge' => 0],
+                    ['label' => 'My Classes', 'route' => 'student.classes', 'active' => 'student.classes*', 'icon' => 'calendar', 'badge' => 0],
+                    ['label' => 'My Results', 'route' => 'student.results', 'active' => 'student.results*', 'icon' => 'book', 'badge' => 0],
                     ['label' => 'Class Routine', 'route' => 'student.timetable', 'active' => 'student.timetable', 'icon' => 'calendar', 'badge' => 0],
-                    ['label' => 'Homework', 'route' => 'student.homework', 'active' => 'student.homework*', 'icon' => 'book', 'badge' => 0],
+                    ['label' => 'Homework', 'route' => 'student.homework', 'active' => 'student.homework*', 'icon' => 'pencil', 'badge' => 0],
+                ],
+                'Financial' => [
+                    ['label' => 'Payment Dues', 'route' => 'student.payment-dues', 'active' => 'student.payment-dues*', 'icon' => 'cash', 'badge' => 0],
+                    ['label' => 'Payment Details', 'route' => 'student.payment-details', 'active' => 'student.payment-details*', 'icon' => 'chart', 'badge' => 0],
                 ],
             ],
             'parent' => [
