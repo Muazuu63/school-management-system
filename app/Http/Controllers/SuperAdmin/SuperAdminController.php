@@ -60,7 +60,7 @@ class SuperAdminController extends Controller
             'login' => ['required', 'string', 'max:60', 'unique:users,login'],
             'phone' => ['nullable', 'string', 'max:30'],
             'role' => ['required', Rule::in(array_map(fn ($r) => $r->value, UserRole::cases()))],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'confirmed', 'string', 'min:8'],
         ]);
 
         $user = User::query()->create($data + ['email' => null, 'is_active' => true]);

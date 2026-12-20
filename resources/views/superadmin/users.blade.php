@@ -5,16 +5,17 @@
 @section('content')
 <div class="erp-card p-5">
     <h2 class="font-semibold text-gray-900 text-sm mb-3">Create User Account</h2>
-    <form action="{{ route('superadmin.users.store') }}" method="POST" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+    <form action="{{ route('superadmin.users.store') }}" method="POST" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
         @csrf
-        <input type="text" name="name" required placeholder="Full Name" class="erp-input">
-        <input type="text" name="login" required placeholder="Login ID" class="erp-input">
+        <input type="text" name="name" value="{{ old('name') }}" required placeholder="Full Name" class="erp-input">
+        <input type="text" name="login" value="{{ old('login') }}" required placeholder="Login ID" class="erp-input">
         <select name="role" required class="erp-input">
             @foreach($roles as $role)
-                <option value="{{ $role->value }}">{{ $role->label() }}</option>
+                <option value="{{ $role->value }}" @selected(old('role') === $role->value)>{{ $role->label() }}</option>
             @endforeach
         </select>
-        <input type="password" name="password" required minlength="8" placeholder="Password (8+)" class="erp-input">
+        <x-password-input name="password" minlength="8" placeholder="Password (8+)" autocomplete="new-password" class="rounded-lg border-gray-300 py-2" />
+        <x-password-input name="password_confirmation" minlength="8" placeholder="Confirm Password" autocomplete="new-password" class="rounded-lg border-gray-300 py-2" />
         <button class="erp-btn-primary">Create User</button>
     </form>
 </div>
