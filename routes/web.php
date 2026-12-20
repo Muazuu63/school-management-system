@@ -31,6 +31,7 @@ Route::controller(PublicSiteController::class)->group(function () {
 Route::middleware('guest')->group(function () {
     Route::get('/staff/login', [PortalAuthController::class, 'staffLoginForm'])->name('login.staff');
     Route::get('/portal/login', [PortalAuthController::class, 'portalLoginForm'])->name('login.portal');
+    Route::get('/login/math-challenge', [PortalAuthController::class, 'refreshMath'])->middleware('throttle:30,1')->name('login.math');
     Route::post('/login', [PortalAuthController::class, 'login'])->middleware('throttle:15,1')->name('login.submit');
 });
 

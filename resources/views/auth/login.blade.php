@@ -20,20 +20,55 @@
             </div>
         @endif
 
-        <form action="{{ route('login.submit') }}" method="POST" class="space-y-4">
+        <form action="{{ route('login.submit') }}" method="POST" class="space-y-4"
+              x-data="{
+                  question: @js($mathQuestion),
+                  loading: false,
+                  async refreshMath() {
+                      this.loading = true;
+                      try {
+                          const res = await fetch(@js(route('login.math')), { headers: { 'Accept': 'application/json' } });
+                          if (res.ok) {
+                              const data = await res.json();
+                              this.question = data.question;
+                          }
+                      } finally {
+                          this.loading = false;
+                      }
+                  }
+              }">
             @csrf
             <input type="hidden" name="portal" value="{{ $portal }}">
 
             <div>
-                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">User ID</label>
+                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">1. User ID</label>
                 <input type="text" name="login" value="{{ old('login') }}" required autofocus placeholder="{{ $portal === 'portal' ? 'e.g. 2600001 or P1001' : 'e.g. admin or T1001' }}"
                        class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">2. Password</label>
                 <input type="password" name="password" required placeholder="••••••••"
                        class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">3. Math Verification</label>
+                    <button type="button" @click="refreshMath()" :disabled="loading"
+                            class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 disabled:opacity-50">
+                        <span x-show="!loading">↻ New Question</span>
+                        <span x-show="loading" x-cloak>Loading...</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <div class="shrink-0 min-w-[125px] text-center px-3.5 py-2.5 rounded-xl bg-slate-900 text-emerald-300 font-mono font-bold text-sm tracking-wider select-none"
+                         x-text="question">
+                        {{ $mathQuestion }}
+                    </div>
+                    <input type="number" name="math_answer" required inputmode="numeric" placeholder="Answer"
+                           class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+                </div>
             </div>
 
             <label class="flex items-center gap-2 text-xs text-slate-600">

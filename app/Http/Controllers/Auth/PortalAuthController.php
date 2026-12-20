@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Services\AuditLogService;
+use App\Services\MathChallengeService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,22 +18,39 @@ use Illuminate\View\View;
 
 class PortalAuthController extends Controller
 {
-    public function staffLoginForm(): View
+    public function staffLoginForm(Request $request, MathChallengeService $math): View
     {
-        return view('auth.login', ['portal' => 'staff']);
+        return view('auth.login', [
+            'portal' => 'staff',
+            'mathQuestion' => $math->generate($request),
+        ]);
     }
 
-    public function portalLoginForm(): View
+    public function portalLoginForm(Request $request, MathChallengeService $math): View
     {
-        return view('auth.login', ['portal' => 'portal']);
+        return view('auth.login', [
+            'portal' => 'portal',
+            'mathQuestion' => $math->generate($request),
+        ]);
     }
 
-    public function login(Request $request): RedirectResponse
+    public function refreshMath(Request $request, MathChallengeService $math): JsonResponse
+    {
+        return response()->json([
+            'question' => $math->generate($request),
+        ]);
+    }
+
+    public function login(Request $request, MathChallengeService $math): RedirectResponse
     {
         $data = $request->validate([
             'login' => ['required', 'string', 'max:100'],
             'password' => ['required', 'string', 'max:200'],
+            'math_answer' => ['required', 'integer'],
             'portal' => ['required', 'in:staff,portal'],
+        ], [
+            'math_answer.required' => 'Please solve the math verification question.',
+            'math_answer.integer' => 'Math answer must be a whole number.',
         ]);
 
         $throttleKey = 'login:'.Str::lower(trim($data['login'])).'|'.$request->ip();
@@ -39,6 +58,13 @@ class PortalAuthController extends Controller
             $seconds = RateLimiter::availableIn($throttleKey);
             throw ValidationException::withMessages([
                 'login' => "Too many failed attempts. Please wait {$seconds} seconds before trying again.",
+            ]);
+        }
+
+        if (! $math->verify($request, (string) $data['math_answer'])) {
+            RateLimiter::hit($throttleKey, 60);
+            throw ValidationException::withMessages([
+                'math_answer' => 'Incorrect math answer. Please solve the new question.',
             ]);
         }
 

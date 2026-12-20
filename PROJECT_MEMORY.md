@@ -17,7 +17,7 @@
 
 ## Security & Precision Invariants
 - `EnsureUserRole` middleware checks authenticated + `is_active` + strict role allowlist (`403`).
-- Separate login portals (`/staff/login` and `/portal/login`) prevent cross-portal login; throttled (`5 attempts / 60s` per `login|ip`).
+- Separate login portals (`/staff/login` and `/portal/login`) prevent cross-portal login; throttled (`5 attempts / 60s` per `login|ip`) + server-side session **Math Challenge** (`MathChallengeService`: `+`/`-` both 2-digit `10–50`, `*`/`/` 1st 2-digit `10–50` & 2nd 1-digit `2–9` with exact integer division; single-use, refreshable via `/login/math-challenge`).
 - Money columns are `decimal(12,2)`; `FeeLedgerService` uses `bcmath` + `DB::transaction()` + `lockForUpdate()`.
 - Receipt & student routes enforce ownership (`student` sees own, `parent` sees linked children).
 - `SchoolDemoSeeder` only runs when `! app()->isProduction()`.
