@@ -10,6 +10,18 @@
     $marksExportRoute = $isTeacher ? 'teacher.exports.marks' : 'admin.exports.marks';
     $resultsExportRoute = $isTeacher ? 'teacher.exports.results' : 'admin.exports.results';
     $defaultExamId = $selectedExam?->id ?? $exams->first()?->id ?? '';
+    $classOptions = $sections->pluck('schoolClass.name')->filter()->unique()->values()->all();
+    $subjectOptions = $subjects->map(fn ($sub) => [
+        'class_name' => $sub->schoolClass->name,
+        'name' => $sub->name,
+        'full_marks' => (float) $sub->full_marks,
+        'pass_marks' => (float) $sub->pass_marks,
+    ])->values()->all();
+    $initClassName = $selectedSection?->schoolClass?->name ?? ($classOptions[0] ?? '');
+    $initClassChoice = in_array($initClassName, $classOptions, true) ? $initClassName : ($initClassName !== '' ? '__custom__' : '');
+    $initSubjectName = $selectedSubject?->name ?? '';
+    $initSubjectExists = collect($subjectOptions)->contains(fn ($s) => $s['name'] === $initSubjectName && ($initClassName === '' || $s['class_name'] === $initClassName));
+    $initSubjectChoice = $initSubjectExists ? $initSubjectName : ($initSubjectName !== '' ? '__custom__' : '');
 @endphp
 
 <div class="space-y-4"
@@ -17,20 +29,56 @@
      x-data="{
          quickOpen: false,
          quickStep: 1,
+         classOptions: @js($classOptions),
+         subjectOptions: @js($subjectOptions),
          qExamId: @js((string) $defaultExamId),
-         qClass: @js($selectedSection?->schoolClass?->name ?? ''),
+         qClassChoice: @js($initClassChoice),
+         qCustomClass: @js($initClassChoice === '__custom__' ? $initClassName : ''),
          qSectionChoice: @js($selectedSection && in_array($selectedSection->name, ['None','A','B','C','D','E','F'], true) ? $selectedSection->name : 'A'),
          qCustomSection: '',
-         qSubject: @js($selectedSubject?->name ?? ''),
+         qSubjectChoice: @js($initSubjectChoice),
+         qCustomSubject: @js($initSubjectChoice === '__custom__' ? $initSubjectName : ''),
          qFullMarks: @js($selectedSubject ? (float) $selectedSubject->full_marks : 100),
          qPassMarks: @js($selectedSubject ? (float) $selectedSubject->pass_marks : 33),
          qRaw: '',
          qRows: [],
          qError: '',
+         filteredSubjects() {
+             const cls = this.qFormattedClass();
+             const list = cls
+                 ? this.subjectOptions.filter(s => s.class_name === cls)
+                 : this.subjectOptions;
+             const seen = new Set();
+             return list.filter(s => {
+                 const k = s.name.toLowerCase();
+                 if (seen.has(k)) return false;
+                 seen.add(k);
+                 return true;
+             });
+         },
+         onClassChange() {
+             const avail = this.filteredSubjects().map(s => s.name);
+             if (this.qSubjectChoice !== '__custom__' && this.qSubjectChoice !== '' && !avail.includes(this.qSubjectChoice)) {
+                 this.qSubjectChoice = '';
+             }
+         },
+         onSubjectChange() {
+             if (this.qSubjectChoice === '__custom__' || !this.qSubjectChoice) return;
+             const match = this.filteredSubjects().find(s => s.name === this.qSubjectChoice);
+             if (match) {
+                 this.qFullMarks = match.full_marks;
+                 this.qPassMarks = match.pass_marks;
+             }
+         },
          qFormattedClass() {
-             const c = (this.qClass || '').trim();
+             const raw = this.qClassChoice === '__custom__' ? this.qCustomClass : this.qClassChoice;
+             const c = (raw || '').trim();
              if (!c) return '';
              return /^\d{1,2}$/.test(c) ? 'Class ' + parseInt(c, 10) : c;
+         },
+         qResolvedSubject() {
+             const raw = this.qSubjectChoice === '__custom__' ? this.qCustomSubject : this.qSubjectChoice;
+             return (raw || '').trim();
          },
          qResolvedSection() {
              if (this.qSectionChoice === '__custom__') return (this.qCustomSection || '').trim();
@@ -58,15 +106,15 @@
                  return;
              }
              if (!this.qFormattedClass()) {
-                 this.qError = 'Please enter a Class (e.g. 7 or Class 7).';
+                 this.qError = 'Please select or enter a Class (e.g. 7 or Class 7).';
                  return;
              }
              if (this.qSectionChoice === '__custom__' && !this.qResolvedSection()) {
                  this.qError = 'Please enter a custom Section name or pick None / A / B / C.';
                  return;
              }
-             if (!(this.qSubject || '').trim()) {
-                 this.qError = 'Please enter a Subject name (e.g. Mathematics).';
+             if (!this.qResolvedSubject()) {
+                 this.qError = 'Please select or enter a Subject name (e.g. Mathematics).';
                  return;
              }
              const full = parseFloat(this.qFullMarks);
@@ -443,14 +491,28 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject *</label>
-                        <input type="text" x-model="qSubject" placeholder="e.g. Mathematics, English" class="erp-input">
+                        <select x-model="qSubjectChoice" @change="onSubjectChange()" class="erp-input">
+                            <option value="">Select Subject</option>
+                            <template x-for="sub in filteredSubjects()" :key="sub.name">
+                                <option :value="sub.name" x-text="sub.name"></option>
+                            </template>
+                            <option value="__custom__">Edit (Custom)</option>
+                        </select>
+                        <input x-show="qSubjectChoice === '__custom__'" x-cloak type="text" x-model="qCustomSubject" placeholder="Type subject name (e.g. Physics)" class="erp-input mt-2">
                     </div>
                 </div>
 
                 <div class="grid sm:grid-cols-4 gap-3">
                     <div class="sm:col-span-2">
                         <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class *</label>
-                        <input type="text" x-model="qClass" placeholder="e.g. 7 (auto becomes Class 7)" class="erp-input">
+                        <select x-model="qClassChoice" @change="onClassChange()" class="erp-input">
+                            <option value="">Select Class</option>
+                            <template x-for="cls in classOptions" :key="cls">
+                                <option :value="cls" x-text="cls"></option>
+                            </template>
+                            <option value="__custom__">Edit (Custom)</option>
+                        </select>
+                        <input x-show="qClassChoice === '__custom__'" x-cloak type="text" x-model="qCustomClass" placeholder="e.g. 9 (auto becomes Class 9)" class="erp-input mt-2">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section *</label>
@@ -507,14 +569,14 @@
                 <input type="hidden" name="exam_id" :value="qExamId">
                 <input type="hidden" name="class_name" :value="qFormattedClass()">
                 <input type="hidden" name="section_name" :value="qResolvedSection()">
-                <input type="hidden" name="subject_name" :value="qSubject">
+                <input type="hidden" name="subject_name" :value="qResolvedSubject()">
                 <input type="hidden" name="full_marks" :value="qFullMarks">
                 <input type="hidden" name="pass_marks" :value="qPassMarks">
 
                 <div class="px-6 py-3 bg-amber-50/70 border-b border-amber-200/70 flex flex-wrap justify-between items-center gap-2 text-xs shrink-0">
                     <div>
                         <strong class="text-gray-900" x-text="qPreviewLabel()"></strong>
-                        · <strong class="text-amber-800" x-text="qSubject"></strong>
+                        · <strong class="text-amber-800" x-text="qResolvedSubject()"></strong>
                         <span class="text-gray-500">(Full: <span x-text="qFullMarks"></span> · Pass: <span x-text="qPassMarks"></span>)</span>
                     </div>
                     <button type="button" @click="qAddRow()" class="font-semibold text-emerald-700 hover:underline">+ Add Row</button>
