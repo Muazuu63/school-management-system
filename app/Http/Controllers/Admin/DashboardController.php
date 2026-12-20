@@ -24,8 +24,8 @@ class DashboardController extends Controller
             'stats' => [
                 'students' => Student::query()->where('status', 'active')->count(),
                 'teachers' => Employee::query()->where('status', 'active')->count(),
-                'present_today' => Attendance::query()->where('date', $today)->where('status', 'present')->count(),
-                'absent_today' => Attendance::query()->where('date', $today)->where('status', 'absent')->count(),
+                'present_today' => Attendance::query()->whereDate('date', $today)->where('status', 'present')->count(),
+                'absent_today' => Attendance::query()->whereDate('date', $today)->where('status', 'absent')->count(),
                 'pending_admissions' => Admission::query()->where('status', 'pending')->count(),
                 'unread_messages' => ContactMessage::query()->where('is_read', false)->count(),
                 'fees_collected' => (string) (FeePayment::query()->sum('amount') ?? '0.00'),

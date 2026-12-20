@@ -1,10 +1,11 @@
 @extends('layouts.app')
 @section('title', 'Attendance')
-@section('page_title', $isTeacher ? 'Mark Class Attendance' : 'Attendance Report (Read-Only)')
+@section('page_title', $isReadOnly ? 'Attendance Report (Read-Only)' : 'Class Attendance Register')
 
 @section('content')
 @php
     $baseRoute = $isTeacher ? 'teacher.attendance' : 'admin.attendance';
+    $storeRoute = $isTeacher ? 'teacher.attendance.store' : 'admin.attendance.store';
 @endphp
 
 <div class="erp-card p-5">
@@ -22,12 +23,12 @@
             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Date</label>
             <input type="date" name="date" value="{{ $date }}" max="{{ today()->toDateString() }}" class="erp-input">
         </div>
-        <button class="erp-btn-primary">{{ $isTeacher ? 'Load Students' : 'View Report' }}</button>
+        <button class="erp-btn-primary">{{ $isReadOnly ? 'View Report' : 'Load Students' }}</button>
     </form>
 </div>
 
 @if($selectedSection)
-    @if($isTeacher)
+    @if(! $isReadOnly)
         @php
             $initialStatuses = [];
             foreach ($students as $st) {
@@ -54,7 +55,7 @@
                  }
              }"
              x-init="syncBulk()">
-            <form action="{{ route('teacher.attendance.store') }}" method="POST">
+            <form action="{{ route($storeRoute) }}" method="POST">
                 @csrf
                 <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">
                 <input type="hidden" name="date" value="{{ $date }}">
@@ -71,6 +72,9 @@
                                 <th class="text-center px-4 py-2.5 w-16">Roll</th>
                                 <th class="text-left px-4 py-2.5">Student</th>
                                 <th class="text-left px-4 py-2.5">Status</th>
+                                @if(!$isTeacher)
+                                    <th class="text-left px-4 py-2.5">Marked By</th>
+                                @endif
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
@@ -86,7 +90,7 @@
                                              Lv: <strong class="text-gray-700" x-text="countOf('leave')"></strong>)
                                         </span>
                                     </td>
-                                    <td class="px-4 py-2.5">
+                                    <td class="px-4 py-2.5" @if(!$isTeacher) colspan="2" @endif>
                                         <div class="flex flex-wrap gap-4 text-xs font-bold">
                                             <label class="flex items-center gap-1.5 cursor-pointer text-emerald-700">
                                                 <input type="radio" name="_bulk_attendance" value="present" :checked="bulk === 'present'" @change="setAll('present')" class="accent-emerald-600">
@@ -102,6 +106,9 @@
                             @endif
 
                             @forelse($students as $st)
+                                @php
+                                    $rec = $records->get($st->id);
+                                @endphp
                                 <tr class="hover:bg-gray-50/60">
                                     <td class="px-4 py-3 text-center font-bold text-gray-700">{{ $st->roll }}</td>
                                     <td class="px-4 py-3">
@@ -123,9 +130,12 @@
                                             @endforeach
                                         </div>
                                     </td>
+                                    @if(!$isTeacher)
+                                        <td class="px-4 py-3 text-xs text-gray-500">{{ $rec?->marker?->name ?? '—' }}</td>
+                                    @endif
                                 </tr>
                             @empty
-                                <tr><td colspan="3" class="px-4 py-8 text-center text-gray-400">No active students in this section.</td></tr>
+                                <tr><td colspan="{{ $isTeacher ? 3 : 4 }}" class="px-4 py-8 text-center text-gray-400">No active students in this section.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -156,7 +166,7 @@
         <div class="erp-table-wrap">
             <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
                 <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}</div>
-                <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers</span>
+                <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
             </div>
 
             <div class="overflow-x-auto">
@@ -171,7 +181,9 @@
                     </thead>
                     <tbody class="divide-y divide-gray-100">
                         @forelse($students as $st)
-                            @php($rec = $records->get($st->id))
+                            @php
+                                $rec = $records->get($st->id);
+                            @endphp
                             <tr class="hover:bg-gray-50/60">
                                 <td class="px-4 py-3 text-center font-bold text-gray-700">{{ $st->roll }}</td>
                                 <td class="px-4 py-3">

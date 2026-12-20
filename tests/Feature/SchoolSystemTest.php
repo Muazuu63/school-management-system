@@ -75,30 +75,44 @@ class SchoolSystemTest extends TestCase
         $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec6B->id}")->assertForbidden();
     }
 
-    public function test_admin_and_superadmin_attendance_is_read_only(): void
+    public function test_admin_can_edit_attendance_while_superadmin_is_read_only(): void
     {
         $sec6A = Section::query()->where('name', 'A')->first();
+        $student = Student::query()->where('student_no', '2600001')->first();
+        $admin = User::query()->where('login', 'admin')->first();
+        $superAdmin = User::query()->where('login', 'superadmin')->first();
 
-        foreach (['admin', 'superadmin'] as $login) {
-            $user = User::query()->where('login', $login)->first();
+        // Admin CAN view AND save/change attendance
+        $this->actingAs($admin)
+            ->get("/admin/attendance?section_id={$sec6A->id}")
+            ->assertOk()
+            ->assertSee('All Present')
+            ->assertSee('All Absent')
+            ->assertSee('Save Attendance')
+            ->assertSee('Marked By');
 
-            $this->actingAs($user)
-                ->get("/admin/attendance?section_id={$sec6A->id}")
-                ->assertOk()
-                ->assertSee('Read-Only View')
-                ->assertDontSee('Save Attendance')
-                ->assertDontSee('All Present');
+        $this->actingAs($admin)
+            ->post('/admin/attendance', [
+                'section_id' => $sec6A->id,
+                'date' => today()->toDateString(),
+                'status' => [$student->id => 'late'],
+            ])->assertRedirect()->assertSessionHas('ok');
 
-            // POST route removed for admin/super_admin (405 Method Not Allowed)
-            $this->actingAs($user)
-                ->post('/admin/attendance', ['section_id' => $sec6A->id])
-                ->assertStatus(405);
+        // Super Admin is strictly Read-Only
+        $this->actingAs($superAdmin)
+            ->get("/admin/attendance?section_id={$sec6A->id}")
+            ->assertOk()
+            ->assertSee('Read-Only View')
+            ->assertDontSee('Save Attendance')
+            ->assertDontSee('All Present');
 
-            // Cannot post to teacher endpoint either (403 Forbidden)
-            $this->actingAs($user)
-                ->post('/teacher/attendance', ['section_id' => $sec6A->id])
-                ->assertForbidden();
-        }
+        $this->actingAs($superAdmin)
+            ->post('/admin/attendance', ['section_id' => $sec6A->id])
+            ->assertForbidden();
+
+        $this->actingAs($superAdmin)
+            ->post('/teacher/attendance', ['section_id' => $sec6A->id])
+            ->assertForbidden();
     }
 
     public function test_student_cannot_view_another_students_receipt(): void

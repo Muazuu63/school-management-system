@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\Section;
 use App\Models\Student;
+use App\Services\AuditLogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,6 +17,7 @@ class AttendanceController extends Controller
     public function index(Request $request): View
     {
         $teacher = $this->currentTeacher($request);
+        $isReadOnly = $request->user()->hasRole('super_admin');
         $sections = $this->accessibleSections($teacher);
         $date = $request->date('date')?->toDateString() ?? today()->toDateString();
         $selectedSection = null;
@@ -37,7 +39,7 @@ class AttendanceController extends Controller
             $records = Attendance::query()
                 ->with('marker:id,name')
                 ->where('section_id', $selectedSection->id)
-                ->where('date', $date)
+                ->whereDate('date', $date)
                 ->get()
                 ->keyBy('student_id');
 
@@ -52,12 +54,14 @@ class AttendanceController extends Controller
             'existing' => $existing,
             'records' => $records,
             'isTeacher' => (bool) $teacher,
+            'isReadOnly' => $isReadOnly,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        abort_unless($request->user()->hasRole('teacher'), 403, 'Only teachers can mark attendance.');
+        $user = $request->user();
+        abort_unless($user->hasRole('teacher', 'admin'), 403, 'Only teachers and administrators can mark or update attendance.');
 
         $data = $request->validate([
             'section_id' => ['required', 'exists:sections,id'],
@@ -66,10 +70,13 @@ class AttendanceController extends Controller
             'status.*' => ['required', 'in:present,absent,late,leave'],
         ]);
 
-        $section = Section::query()->findOrFail($data['section_id']);
+        $section = Section::query()->with('schoolClass:id,name')->findOrFail($data['section_id']);
         $teacher = $this->currentTeacher($request);
-        abort_unless($teacher !== null, 403, 'Teacher profile not found.');
-        $this->authorizeSection($teacher, $section);
+
+        if ($user->hasRole('teacher')) {
+            abort_unless($teacher !== null, 403, 'Teacher profile not found.');
+            $this->authorizeSection($teacher, $section);
+        }
 
         $validStudentIds = Student::query()
             ->where('section_id', $section->id)
@@ -82,16 +89,38 @@ class AttendanceController extends Controller
             if (! $validStudentIds->has((int) $studentId)) {
                 continue;
             }
-            Attendance::query()->updateOrCreate(
-                ['student_id' => (int) $studentId, 'date' => $data['date']],
-                [
+            $existingRecord = Attendance::query()
+                ->where('student_id', (int) $studentId)
+                ->whereDate('date', $data['date'])
+                ->first();
+
+            if ($existingRecord) {
+                $existingRecord->update([
                     'school_class_id' => $section->school_class_id,
                     'section_id' => $section->id,
                     'status' => $status,
-                    'marked_by' => $request->user()->id,
-                ]
-            );
+                    'marked_by' => $user->id,
+                ]);
+            } else {
+                Attendance::query()->create([
+                    'student_id' => (int) $studentId,
+                    'date' => $data['date'],
+                    'school_class_id' => $section->school_class_id,
+                    'section_id' => $section->id,
+                    'status' => $status,
+                    'marked_by' => $user->id,
+                ]);
+            }
             $saved++;
+        }
+
+        if ($user->hasRole('admin')) {
+            AuditLogService::record(
+                'attendance.updated_by_admin',
+                'Section',
+                $section->id,
+                "Admin updated attendance for {$section->schoolClass->name} - {$section->name} on {$data['date']} ({$saved} students)."
+            );
         }
 
         return back()->with('ok', "Attendance saved for {$saved} student(s).");
