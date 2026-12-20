@@ -65,8 +65,40 @@ class SchoolSystemTest extends TestCase
         $sec6A = Section::query()->where('name', 'A')->first();
         $sec6B = Section::query()->where('name', 'B')->first();
 
-        $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec6A->id}")->assertOk();
+        $this->actingAs($teacher)
+            ->get("/teacher/attendance?section_id={$sec6A->id}")
+            ->assertOk()
+            ->assertSee('All Present')
+            ->assertSee('All Absent')
+            ->assertSee('Save Attendance');
+
         $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec6B->id}")->assertForbidden();
+    }
+
+    public function test_admin_and_superadmin_attendance_is_read_only(): void
+    {
+        $sec6A = Section::query()->where('name', 'A')->first();
+
+        foreach (['admin', 'superadmin'] as $login) {
+            $user = User::query()->where('login', $login)->first();
+
+            $this->actingAs($user)
+                ->get("/admin/attendance?section_id={$sec6A->id}")
+                ->assertOk()
+                ->assertSee('Read-Only View')
+                ->assertDontSee('Save Attendance')
+                ->assertDontSee('All Present');
+
+            // POST route removed for admin/super_admin (405 Method Not Allowed)
+            $this->actingAs($user)
+                ->post('/admin/attendance', ['section_id' => $sec6A->id])
+                ->assertStatus(405);
+
+            // Cannot post to teacher endpoint either (403 Forbidden)
+            $this->actingAs($user)
+                ->post('/teacher/attendance', ['section_id' => $sec6A->id])
+                ->assertForbidden();
+        }
     }
 
     public function test_student_cannot_view_another_students_receipt(): void

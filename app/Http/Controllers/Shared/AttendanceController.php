@@ -21,6 +21,7 @@ class AttendanceController extends Controller
         $selectedSection = null;
         $students = collect();
         $existing = [];
+        $records = collect();
 
         if ($request->filled('section_id')) {
             $selectedSection = Section::query()->with('schoolClass:id,name')->findOrFail($request->integer('section_id'));
@@ -33,11 +34,14 @@ class AttendanceController extends Controller
                 ->orderBy('roll')
                 ->get();
 
-            $existing = Attendance::query()
+            $records = Attendance::query()
+                ->with('marker:id,name')
                 ->where('section_id', $selectedSection->id)
                 ->where('date', $date)
-                ->pluck('status', 'student_id')
-                ->all();
+                ->get()
+                ->keyBy('student_id');
+
+            $existing = $records->map(fn ($r) => $r->status)->all();
         }
 
         return view('shared.attendance', [
@@ -46,12 +50,15 @@ class AttendanceController extends Controller
             'date' => $date,
             'students' => $students,
             'existing' => $existing,
+            'records' => $records,
             'isTeacher' => (bool) $teacher,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        abort_unless($request->user()->hasRole('teacher'), 403, 'Only teachers can mark attendance.');
+
         $data = $request->validate([
             'section_id' => ['required', 'exists:sections,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
@@ -61,6 +68,7 @@ class AttendanceController extends Controller
 
         $section = Section::query()->findOrFail($data['section_id']);
         $teacher = $this->currentTeacher($request);
+        abort_unless($teacher !== null, 403, 'Teacher profile not found.');
         $this->authorizeSection($teacher, $section);
 
         $validStudentIds = Student::query()

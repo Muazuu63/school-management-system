@@ -78,9 +78,8 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::post('/admissions/{admission}/approve', [AdmissionController::class, 'approve'])->name('admissions.approve');
     Route::post('/admissions/{admission}/reject', [AdmissionController::class, 'reject'])->name('admissions.reject');
 
-    // Attendance & Timetable
+    // Attendance (Read-Only for Admin/Super Admin — Teachers mark attendance) & Timetable
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
-    Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     Route::get('/timetable', [TimetableController::class, 'admin'])->name('timetable');
     Route::post('/timetable', [TimetableController::class, 'store'])->name('timetable.store');
     Route::delete('/timetable/{timetable}', [TimetableController::class, 'destroy'])->name('timetable.destroy');
