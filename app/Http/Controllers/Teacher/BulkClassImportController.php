@@ -38,8 +38,15 @@ class BulkClassImportController extends Controller
             'students.*.student_no.required' => 'Every student row must have a Student ID.',
         ]);
 
-        $className = trim($data['class_name']);
-        $sectionName = trim($data['section_name']);
+        $rawClassName = trim($data['class_name']);
+        $className = preg_match('/^\d{1,2}$/', $rawClassName)
+            ? 'Class '.(int) $rawClassName
+            : $rawClassName;
+
+        $rawSectionName = trim($data['section_name']);
+        $sectionName = ($rawSectionName === '' || strcasecmp($rawSectionName, 'none') === 0)
+            ? 'None'
+            : $rawSectionName;
 
         // Normalize and check for duplicate student IDs inside this submission
         $normalizedRows = [];
@@ -190,8 +197,10 @@ class BulkClassImportController extends Controller
             return [$section, $created, $updated];
         });
 
+        $displayLabel = $sectionName === 'None' ? $className : "{$className} – {$sectionName}";
+
         return redirect()
             ->route('teacher.attendance', ['section_id' => $section->id, 'date' => today()->toDateString()])
-            ->with('ok', "Saved {$className} – {$sectionName}! ({$createdCount} new student(s) added, {$updatedCount} existing updated.)");
+            ->with('ok', "Saved {$displayLabel}! ({$createdCount} new student(s) added, {$updatedCount} existing updated.)");
     }
 }

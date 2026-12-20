@@ -13,11 +13,27 @@
      x-data="{
          importOpen: @js(request()->boolean('import')),
          importStep: 1,
-         className: '',
-         sectionName: 'A',
+         classInput: '',
+         sectionChoice: 'A',
+         customSection: '',
          rawText: '',
          parsed: [],
          parseError: '',
+         formattedClass() {
+             const c = (this.classInput || '').trim();
+             if (!c) return '';
+             return /^\d{1,2}$/.test(c) ? 'Class ' + parseInt(c, 10) : c;
+         },
+         resolvedSection() {
+             if (this.sectionChoice === '__custom__') return (this.customSection || '').trim();
+             return this.sectionChoice;
+         },
+         previewLabel() {
+             const c = this.formattedClass();
+             const s = this.resolvedSection();
+             if (!c) return '';
+             return s && s.toLowerCase() !== 'none' ? c + ' – ' + s : c;
+         },
          openImport() {
              this.parseError = '';
              this.importStep = 1;
@@ -29,12 +45,12 @@
          },
          parseRaw() {
              this.parseError = '';
-             if (!this.className.trim()) {
-                 this.parseError = 'Please enter a Class Name (e.g. Class 9).';
+             if (!this.formattedClass()) {
+                 this.parseError = 'Please enter a Class (e.g. 7 or Class 7).';
                  return;
              }
-             if (!this.sectionName.trim()) {
-                 this.parseError = 'Please enter a Section Name (e.g. A).';
+             if (this.sectionChoice === '__custom__' && !this.resolvedSection()) {
+                 this.parseError = 'Please enter a custom Section name or choose None / A / B / C.';
                  return;
              }
              const lines = this.rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
@@ -95,7 +111,7 @@
                 <select name="section_id" required class="erp-input min-w-[200px]">
                     <option value="">Select section</option>
                     @foreach($sections as $sec)
-                        <option value="{{ $sec->id }}" @selected($selectedSection?->id === $sec->id)>{{ $sec->schoolClass->name }} – {{ $sec->name }}</option>
+                        <option value="{{ $sec->id }}" @selected($selectedSection?->id === $sec->id)>{{ $sec->name === 'None' ? $sec->schoolClass->name : $sec->schoolClass->name.' – '.$sec->name }}</option>
                     @endforeach
                 </select>
             </div>
@@ -175,7 +191,7 @@
             <!-- VIEW MODE -->
             <div x-show="!editing" class="erp-table-wrap">
                 <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
-                    <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}</div>
+                    <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}</div>
                     @if($isReadOnly)
                         <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
                     @elseif($students->isNotEmpty())
@@ -239,7 +255,7 @@
 
                         <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
                             <div class="font-bold text-gray-900 text-sm">
-                                Editing: {{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}
+                                Editing: {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}
                             </div>
                             <div class="flex items-center gap-2">
                                 <button type="button" @click="cancelEdit()" class="erp-btn-secondary text-xs">Cancel</button>
@@ -338,13 +354,31 @@
 
                     <div class="grid sm:grid-cols-3 gap-3">
                         <div class="sm:col-span-2">
-                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class Name *</label>
-                            <input type="text" x-model="className" placeholder="e.g. Class 9" class="erp-input">
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class *</label>
+                            <input type="text" x-model="classInput" placeholder="e.g. 7 (or Class 7)" class="erp-input">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section *</label>
-                            <input type="text" x-model="sectionName" placeholder="e.g. A" class="erp-input">
+                            <select x-model="sectionChoice" class="erp-input">
+                                <option value="None">None</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                                <option value="E">E</option>
+                                <option value="F">F</option>
+                                <option value="__custom__">Edit (Custom)</option>
+                            </select>
                         </div>
+                    </div>
+
+                    <div x-show="sectionChoice === '__custom__'" x-cloak>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Custom Section Name *</label>
+                        <input type="text" x-model="customSection" placeholder="e.g. Rose, Science, Morning" class="erp-input">
+                    </div>
+
+                    <div x-show="previewLabel()" x-cloak class="rounded-lg bg-amber-50/70 ring-1 ring-amber-200 px-3.5 py-2 text-xs text-gray-700">
+                        Preview: <strong class="text-amber-800" x-text="previewLabel()"></strong>
                     </div>
 
                     <div>
@@ -365,14 +399,14 @@
                 <!-- Step 2: Editable Preview & Final Save -->
                 <form x-show="importStep === 2" x-cloak action="{{ route('teacher.classes.bulk-import') }}" method="POST" class="flex flex-col flex-1 min-h-0">
                     @csrf
-                    <input type="hidden" name="class_name" :value="className">
-                    <input type="hidden" name="section_name" :value="sectionName">
+                    <input type="hidden" name="class_name" :value="formattedClass()">
+                    <input type="hidden" name="section_name" :value="resolvedSection()">
 
                     <div class="p-6 space-y-3 overflow-y-auto flex-1">
                         <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50/70 ring-1 ring-amber-200 rounded-lg px-3.5 py-2.5 text-xs">
                             <span>
                                 Importing <strong class="text-gray-900" x-text="parsed.length"></strong> student(s) into
-                                <strong class="text-amber-800" x-text="className + ' – ' + sectionName"></strong>
+                                <strong class="text-amber-800" x-text="previewLabel()"></strong>
                             </span>
                             <button type="button" @click="addRow()" class="font-semibold text-emerald-700 hover:underline">+ Add Row</button>
                         </div>

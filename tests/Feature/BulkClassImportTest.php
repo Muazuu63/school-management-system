@@ -85,4 +85,28 @@ class BulkClassImportTest extends TestCase
             ])->assertForbidden();
         }
     }
+
+    public function test_numeric_class_name_auto_formats_and_none_section_displays_cleanly(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+
+        $this->actingAs($teacher)->post('/teacher/classes/bulk-import', [
+            'class_name' => '7',
+            'section_name' => 'None',
+            'students' => [
+                ['name' => 'Samiul Islam', 'student_no' => '2600201'],
+            ],
+        ])->assertRedirect();
+
+        $section = Section::query()
+            ->whereHas('schoolClass', fn ($q) => $q->where('name', 'Class 7'))
+            ->where('name', 'None')
+            ->firstOrFail();
+
+        $this->actingAs($teacher)
+            ->get("/teacher/attendance?section_id={$section->id}")
+            ->assertOk()
+            ->assertSee('Class 7')
+            ->assertDontSee('Class 7 – None');
+    }
 }
