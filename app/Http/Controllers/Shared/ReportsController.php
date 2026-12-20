@@ -62,6 +62,7 @@ class ReportsController extends Controller
             'dates' => $dates,
             'matrix' => $matrix,
             'isTeacher' => (bool) $teacher,
+            'canTakeAttendance' => ! $request->user()->hasRole('super_admin'),
         ]);
     }
 

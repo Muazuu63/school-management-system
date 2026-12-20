@@ -6,6 +6,7 @@
 @php
     $filterRoute = $isTeacher ? 'teacher.attendance.report' : 'admin.reports.attendance';
     $exportRoute = $isTeacher ? 'teacher.exports.attendance' : 'admin.exports.attendance';
+    $takeRoute = $isTeacher ? 'teacher.attendance' : 'admin.attendance';
 @endphp
 
 <div class="erp-card p-5 no-print">
@@ -27,6 +28,9 @@
             <input type="month" name="month" value="{{ $month }}" class="erp-input">
         </div>
         <button class="erp-btn-primary">Load Report</button>
+        @if($canTakeAttendance)
+            <a href="{{ route($takeRoute, $selectedSection ? ['section_id' => $selectedSection->id] : []) }}" class="erp-btn-secondary">Take Attendance</a>
+        @endif
         @if($selectedSection)
             <a href="{{ route($exportRoute, ['section_id' => $selectedSection->id, 'month' => $month]) }}" class="erp-btn-secondary">Export Monthly (.xlsx)</a>
             <a href="{{ route($exportRoute, ['section_id' => $selectedSection->id]) }}" class="erp-btn-secondary">Export Total (.xlsx)</a>

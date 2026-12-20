@@ -110,7 +110,6 @@
                 ],
                 'Attendance' => [
                     ['label' => 'Take Attendance', 'route' => 'teacher.attendance', 'active' => 'teacher.attendance', 'icon' => 'check', 'badge' => 0],
-                    ['label' => 'Attendance Report', 'route' => 'teacher.attendance.report', 'active' => 'teacher.attendance.report', 'icon' => 'chart', 'badge' => 0],
                 ],
                 'Examination' => [
                     ['label' => 'Exam Schedule', 'route' => 'teacher.exams', 'active' => 'teacher.exams*', 'icon' => 'calendar', 'badge' => 0],

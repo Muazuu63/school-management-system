@@ -26,12 +26,18 @@ class ReportsTest extends TestCase
         foreach (['admin', 'superadmin'] as $login) {
             $user = User::query()->where('login', $login)->firstOrFail();
 
-            $this->actingAs($user)
+            $attResp = $this->actingAs($user)
                 ->get("/admin/reports/attendance?section_id={$sec6A->id}&month=".now()->format('Y-m'))
                 ->assertOk()
                 ->assertSee('Attendance Report')
                 ->assertSee('Ayaan Karim')
                 ->assertSee('Export Monthly');
+
+            if ($login === 'admin') {
+                $attResp->assertSee('Take Attendance');
+            } else {
+                $attResp->assertDontSee('Take Attendance');
+            }
 
             $this->actingAs($user)
                 ->get("/admin/reports/academic?exam_id={$exam->id}&section_id={$sec6A->id}")
@@ -60,6 +66,14 @@ class ReportsTest extends TestCase
         $this->actingAs($teacher)
             ->get("/teacher/reports/academic?exam_id={$exam->id}&section_id={$sec6B->id}")
             ->assertForbidden();
+
+        $teacherAttHtml = $this->actingAs($teacher)
+            ->get("/teacher/attendance/report?section_id={$sec6A->id}&month=".now()->format('Y-m'))
+            ->assertOk()
+            ->assertSee('Take Attendance')
+            ->getContent();
+
+        $this->assertSame(1, substr_count($teacherAttHtml, 'title="Attendance Report"'));
     }
 
     public function test_student_and_parent_cannot_access_staff_reports(): void
