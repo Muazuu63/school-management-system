@@ -68,6 +68,7 @@ class SchoolSystemTest extends TestCase
         $this->actingAs($teacher)
             ->get("/teacher/attendance?section_id={$sec6A->id}")
             ->assertOk()
+            ->assertSee('Edit Attendance')
             ->assertSee('All Present')
             ->assertSee('All Absent')
             ->assertSee('Save Attendance');
@@ -82,10 +83,11 @@ class SchoolSystemTest extends TestCase
         $admin = User::query()->where('login', 'admin')->first();
         $superAdmin = User::query()->where('login', 'superadmin')->first();
 
-        // Admin CAN view AND save/change attendance
+        // Admin sees view-first report with Edit Attendance button & can save/change
         $this->actingAs($admin)
             ->get("/admin/attendance?section_id={$sec6A->id}")
             ->assertOk()
+            ->assertSee('Edit Attendance')
             ->assertSee('All Present')
             ->assertSee('All Absent')
             ->assertSee('Save Attendance')
@@ -103,6 +105,8 @@ class SchoolSystemTest extends TestCase
             ->get("/admin/attendance?section_id={$sec6A->id}")
             ->assertOk()
             ->assertSee('Read-Only View')
+            ->assertDontSee('Edit Attendance')
+            ->assertDontSee('Take Attendance')
             ->assertDontSee('Save Attendance')
             ->assertDontSee('All Present');
 
