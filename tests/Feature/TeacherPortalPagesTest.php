@@ -28,7 +28,7 @@ class TeacherPortalPagesTest extends TestCase
         $this->actingAs($teacher)->get('/teacher/subjects')->assertOk()->assertSee('Mathematics');
         $this->actingAs($teacher)->get('/teacher/attendance/report?section_id='.$sec6A->id.'&month='.now()->format('Y-m'))
             ->assertOk()
-            ->assertSee('Monthly Attendance Report')
+            ->assertSee('Attendance Report')
             ->assertSee('Ayaan Karim');
         $this->actingAs($teacher)->get('/teacher/exams')->assertOk()->assertSee($exam->name);
         $this->actingAs($teacher)->get("/teacher/results?exam_id={$exam->id}&section_id={$sec6A->id}")

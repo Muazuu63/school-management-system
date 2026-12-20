@@ -14,6 +14,7 @@ use App\Http\Controllers\Shared\ExamMarkController;
 use App\Http\Controllers\Shared\ExportController;
 use App\Http\Controllers\Shared\FeeController;
 use App\Http\Controllers\Shared\LibraryController;
+use App\Http\Controllers\Shared\ReportsController;
 use App\Http\Controllers\Shared\ResultCardController;
 use App\Http\Controllers\Shared\SectionManageController;
 use App\Http\Controllers\Shared\TimetableController;
@@ -109,6 +110,10 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::get('/exports/marks', [ExportController::class, 'subjectMarksExcel'])->name('exports.marks');
     Route::get('/exports/exams/{exam}/results', [ExportController::class, 'examResultsExcel'])->name('exports.results');
 
+    // Reports
+    Route::get('/reports/attendance', [ReportsController::class, 'attendanceReport'])->name('reports.attendance');
+    Route::get('/reports/academic', [ReportsController::class, 'academicReport'])->name('reports.academic');
+
     // Fees & Library (admin shortcut)
     Route::get('/fees', [FeeController::class, 'index'])->name('fees');
     Route::post('/fees/heads', [FeeController::class, 'storeHead'])->name('fees.heads.store');
@@ -142,7 +147,10 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     // Attendance
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
     Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
-    Route::get('/attendance/report', [TeacherPortalController::class, 'attendanceReport'])->name('attendance.report');
+    Route::get('/attendance/report', [ReportsController::class, 'attendanceReport'])->name('attendance.report');
+
+    // Reports
+    Route::get('/reports/academic', [ReportsController::class, 'academicReport'])->name('reports.academic');
 
     // Examination
     Route::get('/exams', [TeacherPortalController::class, 'exams'])->name('exams');

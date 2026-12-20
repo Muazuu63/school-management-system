@@ -71,6 +71,10 @@
                     ['label' => 'Library', 'route' => 'admin.library', 'active' => 'admin.library*', 'icon' => 'book', 'badge' => $overdueBooksCount, 'badgeClass' => 'bg-rose-100 text-rose-700'],
                     ['label' => 'Notices & Inbox', 'route' => 'admin.notices', 'active' => 'admin.notices*', 'icon' => 'megaphone', 'badge' => 0],
                 ],
+                'Reports' => [
+                    ['label' => 'Attendance Report', 'route' => 'admin.reports.attendance', 'active' => 'admin.reports.attendance', 'icon' => 'chart', 'badge' => 0],
+                    ['label' => 'Academic Report', 'route' => 'admin.reports.academic', 'active' => 'admin.reports.academic', 'icon' => 'cap', 'badge' => 0],
+                ],
             ],
             'admin' => [
                 'Overview' => [
@@ -89,6 +93,10 @@
                     ['label' => 'Fees & Invoices', 'route' => 'admin.fees', 'active' => 'admin.fees*', 'icon' => 'cash', 'badge' => $unpaidInvoicesCount, 'badgeClass' => 'bg-gray-100 text-gray-700'],
                     ['label' => 'Library', 'route' => 'admin.library', 'active' => 'admin.library*', 'icon' => 'book', 'badge' => $overdueBooksCount, 'badgeClass' => 'bg-rose-100 text-rose-700'],
                     ['label' => 'Notices & Inbox', 'route' => 'admin.notices', 'active' => 'admin.notices*', 'icon' => 'megaphone', 'badge' => 0],
+                ],
+                'Reports' => [
+                    ['label' => 'Attendance Report', 'route' => 'admin.reports.attendance', 'active' => 'admin.reports.attendance', 'icon' => 'chart', 'badge' => 0],
+                    ['label' => 'Academic Report', 'route' => 'admin.reports.academic', 'active' => 'admin.reports.academic', 'icon' => 'cap', 'badge' => 0],
                 ],
             ],
             'teacher' => [
@@ -111,6 +119,10 @@
                 ],
                 'Students' => [
                     ['label' => 'Student List', 'route' => 'teacher.students', 'active' => 'teacher.students*', 'icon' => 'users', 'badge' => 0],
+                ],
+                'Reports' => [
+                    ['label' => 'Attendance Report', 'route' => 'teacher.attendance.report', 'active' => 'teacher.attendance.report', 'icon' => 'chart', 'badge' => 0],
+                    ['label' => 'Academic Report', 'route' => 'teacher.reports.academic', 'active' => 'teacher.reports.academic', 'icon' => 'cap', 'badge' => 0],
                 ],
             ],
             'student' => [
