@@ -1,0 +1,149 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Exam;
+use App\Models\FeeInvoice;
+use App\Models\FeePayment;
+use App\Models\Mark;
+use App\Models\Section;
+use App\Models\Student;
+use App\Models\Subject;
+use App\Models\User;
+use App\Services\FeeLedgerService;
+use App\Services\ResultCalculatorService;
+use App\Services\TimetableClashService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class SchoolSystemTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    public function test_public_pages_load_successfully(): void
+    {
+        $this->get('/')->assertOk()->assertSee('Sunrise Model School');
+        $this->get('/notices')->assertOk();
+        $this->get('/admission')->assertOk();
+        $this->get('/results')->assertOk();
+        $this->get('/contact')->assertOk();
+    }
+
+    public function test_public_result_lookup_calculates_gpa_and_rank(): void
+    {
+        $exam = Exam::query()->first();
+
+        $this->get("/results?exam_id={$exam->id}&student_no=2600001")
+            ->assertOk()
+            ->assertSee('Ayaan Karim')
+            ->assertSee('PASSED')
+            ->assertSee('Rank: #1');
+    }
+
+    public function test_role_isolation_blocks_cross_portal_access(): void
+    {
+        $student = User::query()->where('login', '2600001')->first();
+
+        $this->actingAs($student)->get('/student')->assertOk();
+        $this->actingAs($student)->get('/admin')->assertForbidden();
+        $this->actingAs($student)->get('/superadmin')->assertForbidden();
+        $this->actingAs($student)->get('/teacher')->assertForbidden();
+        $this->actingAs($student)->get('/accountant')->assertForbidden();
+        $this->actingAs($student)->get('/librarian')->assertForbidden();
+    }
+
+    public function test_teacher_cannot_access_unassigned_class_attendance(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->first();
+        $sec6A = Section::query()->where('name', 'A')->first();
+        $sec6B = Section::query()->where('name', 'B')->first();
+
+        $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec6A->id}")->assertOk();
+        $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec6B->id}")->assertForbidden();
+    }
+
+    public function test_student_cannot_view_another_students_receipt(): void
+    {
+        $otherStudent = User::query()->where('login', '2600002')->first();
+        $payment = FeePayment::query()->first();
+
+        $this->actingAs($otherStudent)->get("/receipts/{$payment->id}")->assertForbidden();
+
+        $owner = User::query()->where('login', '2600001')->first();
+        $this->actingAs($owner)->get("/receipts/{$payment->id}")->assertOk();
+    }
+
+    public function test_fee_ledger_prevents_overpayment_with_bcmath(): void
+    {
+        $invoice = FeeInvoice::query()->where('status', 'unpaid')->first();
+        $accountant = User::query()->where('login', 'ACC1001')->first();
+
+        $this->expectException(ValidationException::class);
+
+        app(FeeLedgerService::class)->collectPayment(
+            $invoice,
+            '5000.00',
+            'bkash',
+            'TXN-OVER',
+            today()->toDateString(),
+            $accountant->id
+        );
+    }
+
+    public function test_timetable_clash_detection_catches_overlap(): void
+    {
+        $sec6A = Section::query()->where('name', 'A')->first();
+        $teacher = User::query()->where('login', 'T1001')->first()->employee;
+
+        $clash = app(TimetableClashService::class)->findClash(
+            $sec6A->schoolClass->students()->first()->academic_year_id,
+            $sec6A->id,
+            $teacher->id,
+            'Sunday',
+            '09:15',
+            '10:00',
+            '101'
+        );
+
+        $this->assertNotNull($clash);
+    }
+
+    public function test_teacher_cannot_overwrite_approved_marks(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->first();
+        $exam = Exam::query()->first();
+        $sec6A = Section::query()->where('name', 'A')->first();
+        $math = Subject::query()->where('code', 'MATH-6')->first();
+        $student = Student::query()->where('student_no', '2600001')->first();
+
+        $this->actingAs($teacher)->post('/teacher/marks', [
+            'exam_id' => $exam->id,
+            'section_id' => $sec6A->id,
+            'subject_id' => $math->id,
+            'submit_action' => 'approved',
+            'marks' => [$student->id => 10],
+        ])->assertRedirect();
+
+        $mark = Mark::query()->where('exam_id', $exam->id)->where('student_id', $student->id)->where('subject_id', $math->id)->first();
+        $this->assertEquals('92.00', (string) $mark->marks_obtained);
+        $this->assertEquals('approved', $mark->status);
+    }
+
+    public function test_result_calculator_orders_merit_list(): void
+    {
+        $exam = Exam::query()->first();
+        $sec6A = Section::query()->where('name', 'A')->first();
+        $list = app(ResultCalculatorService::class)->buildMeritList($exam->id, $sec6A->school_class_id, $sec6A->id, true);
+
+        $this->assertCount(3, $list);
+        $this->assertEquals('2600001', $list[0]['student']->student_no);
+        $this->assertEquals(1, $list[0]['rank']);
+    }
+}

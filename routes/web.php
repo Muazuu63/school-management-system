@@ -1,0 +1,150 @@
+<?php
+
+use App\Http\Controllers\Admin\AcademicController;
+use App\Http\Controllers\Admin\AdmissionController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\NoticeController;
+use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\Auth\PortalAuthController;
+use App\Http\Controllers\Portal\RoleDashboardController;
+use App\Http\Controllers\PublicSiteController;
+use App\Http\Controllers\Shared\AttendanceController;
+use App\Http\Controllers\Shared\ExamMarkController;
+use App\Http\Controllers\Shared\FeeController;
+use App\Http\Controllers\Shared\LibraryController;
+use App\Http\Controllers\Shared\TimetableController;
+use App\Http\Controllers\SuperAdmin\SuperAdminController;
+use Illuminate\Support\Facades\Route;
+
+// ==================== PUBLIC SCHOOL WEBSITE ====================
+Route::controller(PublicSiteController::class)->group(function () {
+    Route::get('/', 'home')->name('home');
+    Route::get('/notices', 'notices')->name('public.notices');
+    Route::get('/admission', 'admissionForm')->name('public.admission');
+    Route::post('/admission', 'admissionStore')->middleware('throttle:6,1')->name('public.admission.store');
+    Route::get('/results', 'resultForm')->middleware('throttle:20,1')->name('public.results');
+    Route::get('/contact', 'contactForm')->name('public.contact');
+    Route::post('/contact', 'contactStore')->middleware('throttle:6,1')->name('public.contact.store');
+});
+
+// ==================== SEPARATE PORTAL AUTH ====================
+Route::middleware('guest')->group(function () {
+    Route::get('/staff/login', [PortalAuthController::class, 'staffLoginForm'])->name('login.staff');
+    Route::get('/portal/login', [PortalAuthController::class, 'portalLoginForm'])->name('login.portal');
+    Route::post('/login', [PortalAuthController::class, 'login'])->middleware('throttle:15,1')->name('login.submit');
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [PortalAuthController::class, 'logout'])->name('logout');
+    Route::get('/account/password', [PortalAuthController::class, 'changePasswordForm'])->name('password.form');
+    Route::put('/account/password', [PortalAuthController::class, 'changePassword'])->name('password.update');
+    Route::get('/receipts/{payment}', [FeeController::class, 'receipt'])->name('receipts.show');
+    Route::get('/id-card/{student}', [StudentController::class, 'idCard'])->name('students.id-card')
+        ->middleware('role:super_admin,admin,teacher,student,parent');
+});
+
+// ==================== SUPER ADMIN PORTAL ====================
+Route::middleware(['auth', 'role:super_admin'])->prefix('superadmin')->name('superadmin.')->group(function () {
+    Route::get('/', [SuperAdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/users', [SuperAdminController::class, 'users'])->name('users');
+    Route::post('/users', [SuperAdminController::class, 'storeUser'])->name('users.store');
+    Route::post('/users/{user}/toggle', [SuperAdminController::class, 'toggleUser'])->name('users.toggle');
+    Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs'])->name('audit-logs');
+    Route::get('/settings', [SuperAdminController::class, 'settingsForm'])->name('settings');
+    Route::put('/settings', [SuperAdminController::class, 'settingsUpdate'])->name('settings.update');
+});
+
+// ==================== ADMIN PORTAL ====================
+Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', AdminDashboardController::class)->name('dashboard');
+
+    // Academics & Staff
+    Route::get('/academics', [AcademicController::class, 'index'])->name('academics');
+    Route::post('/academics/classes', [AcademicController::class, 'storeClass'])->name('classes.store');
+    Route::post('/academics/sections', [AcademicController::class, 'storeSection'])->name('sections.store');
+    Route::post('/academics/subjects', [AcademicController::class, 'storeSubject'])->name('subjects.store');
+    Route::post('/academics/staff', [AcademicController::class, 'storeTeacher'])->name('staff.store');
+    Route::post('/academics/assignments', [AcademicController::class, 'assignTeacher'])->name('assignments.store');
+
+    // Students & Admissions
+    Route::get('/students', [StudentController::class, 'index'])->name('students');
+    Route::post('/students', [StudentController::class, 'store'])->name('students.store');
+    Route::post('/students/{student}/toggle', [StudentController::class, 'toggleStatus'])->name('students.toggle');
+
+    Route::get('/admissions', [AdmissionController::class, 'index'])->name('admissions');
+    Route::post('/admissions/{admission}/approve', [AdmissionController::class, 'approve'])->name('admissions.approve');
+    Route::post('/admissions/{admission}/reject', [AdmissionController::class, 'reject'])->name('admissions.reject');
+
+    // Attendance & Timetable
+    Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
+    Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+    Route::get('/timetable', [TimetableController::class, 'admin'])->name('timetable');
+    Route::post('/timetable', [TimetableController::class, 'store'])->name('timetable.store');
+    Route::delete('/timetable/{timetable}', [TimetableController::class, 'destroy'])->name('timetable.destroy');
+
+    // Exams, Marks Approval & Publishing
+    Route::get('/exams', [ExamMarkController::class, 'exams'])->name('exams');
+    Route::post('/exams', [ExamMarkController::class, 'storeExam'])->name('exams.store');
+    Route::post('/exams/{exam}/publish', [ExamMarkController::class, 'togglePublish'])->name('exams.publish');
+    Route::post('/exams/{exam}/approve-marks', [ExamMarkController::class, 'approveMarks'])->name('exams.approve-marks');
+    Route::post('/exams/{exam}/return-marks', [ExamMarkController::class, 'returnMarks'])->name('exams.return-marks');
+    Route::get('/exams/{exam}/merit', [ExamMarkController::class, 'meritList'])->name('exams.merit');
+    Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
+    Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->name('marks.store');
+
+    // Fees & Library (admin shortcut)
+    Route::get('/fees', [FeeController::class, 'index'])->name('fees');
+    Route::post('/fees/heads', [FeeController::class, 'storeHead'])->name('fees.heads.store');
+    Route::post('/fees/generate', [FeeController::class, 'generateBulk'])->name('fees.generate');
+    Route::post('/fees/{invoice}/collect', [FeeController::class, 'collect'])->name('fees.collect');
+
+    Route::get('/library', [LibraryController::class, 'index'])->name('library');
+    Route::post('/library/books', [LibraryController::class, 'storeBook'])->name('library.books.store');
+    Route::post('/library/issue', [LibraryController::class, 'issueBook'])->name('library.issue');
+    Route::post('/library/return/{issue}', [LibraryController::class, 'returnBook'])->name('library.return');
+
+    // Notices & Messages
+    Route::get('/notices', [NoticeController::class, 'index'])->name('notices');
+    Route::post('/notices', [NoticeController::class, 'store'])->name('notices.store');
+    Route::delete('/notices/{notice}', [NoticeController::class, 'destroy'])->name('notices.destroy');
+    Route::post('/messages/{message}/read', [NoticeController::class, 'markMessageRead'])->name('messages.read');
+});
+
+// ==================== TEACHER PORTAL ====================
+Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')->group(function () {
+    Route::get('/', [RoleDashboardController::class, 'teacher'])->name('dashboard');
+    Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
+    Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+    Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
+    Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->name('marks.store');
+    Route::get('/timetable', [TimetableController::class, 'teacher'])->name('timetable');
+});
+
+// ==================== STUDENT PORTAL ====================
+Route::middleware(['auth', 'role:student'])->prefix('student')->name('student.')->group(function () {
+    Route::get('/', [RoleDashboardController::class, 'student'])->name('dashboard');
+    Route::get('/timetable', [TimetableController::class, 'student'])->name('timetable');
+});
+
+// ==================== PARENT PORTAL ====================
+Route::middleware(['auth', 'role:parent'])->prefix('parent')->name('parent.')->group(function () {
+    Route::get('/', [RoleDashboardController::class, 'parent'])->name('dashboard');
+});
+
+// ==================== ACCOUNTANT PORTAL ====================
+Route::middleware(['auth', 'role:accountant'])->prefix('accountant')->name('accountant.')->group(function () {
+    Route::get('/', [RoleDashboardController::class, 'accountant'])->name('dashboard');
+    Route::get('/fees', [FeeController::class, 'index'])->name('fees');
+    Route::post('/fees/heads', [FeeController::class, 'storeHead'])->name('fees.heads.store');
+    Route::post('/fees/generate', [FeeController::class, 'generateBulk'])->name('fees.generate');
+    Route::post('/fees/{invoice}/collect', [FeeController::class, 'collect'])->name('fees.collect');
+});
+
+// ==================== LIBRARIAN PORTAL ====================
+Route::middleware(['auth', 'role:librarian'])->prefix('librarian')->name('librarian.')->group(function () {
+    Route::get('/', [RoleDashboardController::class, 'librarian'])->name('dashboard');
+    Route::get('/library', [LibraryController::class, 'index'])->name('library');
+    Route::post('/library/books', [LibraryController::class, 'storeBook'])->name('library.books.store');
+    Route::post('/library/issue', [LibraryController::class, 'issueBook'])->name('library.issue');
+    Route::post('/library/return/{issue}', [LibraryController::class, 'returnBook'])->name('library.return');
+});
