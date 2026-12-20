@@ -78,4 +78,14 @@ class Student extends Model
     {
         return $this->hasMany(BookIssue::class);
     }
+
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class)->orderByDesc('id');
+    }
+
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(Certificate::class)->orderByDesc('issued_on');
+    }
 }

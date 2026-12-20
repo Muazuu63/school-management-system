@@ -37,6 +37,11 @@ class Employee extends Model
         return $this->hasMany(TeacherAssignment::class);
     }
 
+    public function payrolls(): HasMany
+    {
+        return $this->hasMany(Payroll::class)->orderByDesc('month');
+    }
+
     public function teachesSection(int $classId, int $sectionId): bool
     {
         return $this->assignments()

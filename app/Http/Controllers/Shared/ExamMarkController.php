@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Employee;
 use App\Models\Exam;
 use App\Models\Mark;
+use App\Models\MarkRevision;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
@@ -249,7 +250,10 @@ class ExamMarkController extends Controller
                 continue;
             }
 
-            Mark::query()->updateOrCreate(
+            $oldValue = $existing?->marks_obtained;
+            $oldStatus = $existing?->status;
+
+            $mark = Mark::query()->updateOrCreate(
                 [
                     'exam_id' => $data['exam_id'],
                     'student_id' => (int) $studentId,
@@ -263,6 +267,20 @@ class ExamMarkController extends Controller
                     'reviewed_by' => $targetStatus === 'approved' ? $request->user()->id : null,
                 ]
             );
+
+            MarkRevision::query()->create([
+                'mark_id' => $mark->id,
+                'exam_id' => $data['exam_id'],
+                'student_id' => (int) $studentId,
+                'subject_id' => $subject->id,
+                'old_value' => $oldValue,
+                'new_value' => bcadd((string) $score, '0', 2),
+                'old_status' => $oldStatus,
+                'new_status' => $targetStatus,
+                'source' => $teacher ? 'manual' : 'admin_manual',
+                'changed_by' => $request->user()->id,
+                'created_at' => now(),
+            ]);
             $saved++;
         }
 

@@ -60,15 +60,23 @@
                     ['label' => 'Admin Dashboard', 'route' => 'admin.dashboard', 'active' => 'admin.dashboard', 'icon' => 'chart', 'badge' => 0],
                     ['label' => 'Admissions', 'route' => 'admin.admissions', 'active' => 'admin.admissions*', 'icon' => 'inbox', 'badge' => $pendingAdmissionsCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
                     ['label' => 'Students', 'route' => 'admin.students', 'active' => 'admin.students*', 'icon' => 'cap', 'badge' => 0],
+                    ['label' => 'Promotions & History', 'route' => 'admin.promotions', 'active' => 'admin.promotions*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Classes & Staff', 'route' => 'admin.academics', 'active' => 'admin.academics*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance*', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'Homework', 'route' => 'admin.homework', 'active' => 'admin.homework*', 'icon' => 'book', 'badge' => 0],
                     ['label' => 'Timetable', 'route' => 'admin.timetable', 'active' => 'admin.timetable*', 'icon' => 'calendar', 'badge' => 0],
                     ['label' => 'Exams & Approval', 'route' => 'admin.exams', 'active' => 'admin.exams*', 'icon' => 'chart', 'badge' => $submittedMarksCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
-                    ['label' => 'Marks Report', 'route' => 'admin.marks', 'active' => 'admin.marks*', 'icon' => 'pencil', 'badge' => 0],
+                    ['label' => 'Marks Report', 'route' => 'admin.marks', 'active' => 'admin.marks', 'icon' => 'pencil', 'badge' => 0],
+                    ['label' => 'Marks Revisions', 'route' => 'admin.marks.revisions', 'active' => 'admin.marks.revisions', 'icon' => 'shield', 'badge' => 0],
+                ],
+                'HR & Payroll' => [
+                    ['label' => 'Leave Management', 'route' => 'admin.leaves', 'active' => 'admin.leaves*', 'icon' => 'calendar', 'badge' => 0],
+                    ['label' => 'Staff Payroll', 'route' => 'admin.payroll', 'active' => 'admin.payroll*', 'icon' => 'cash', 'badge' => 0],
                 ],
                 'Finance & Ops' => [
                     ['label' => 'Fees & Invoices', 'route' => 'admin.fees', 'active' => 'admin.fees*', 'icon' => 'cash', 'badge' => $unpaidInvoicesCount, 'badgeClass' => 'bg-gray-100 text-gray-700'],
                     ['label' => 'Library', 'route' => 'admin.library', 'active' => 'admin.library*', 'icon' => 'book', 'badge' => $overdueBooksCount, 'badgeClass' => 'bg-rose-100 text-rose-700'],
+                    ['label' => 'Certificates & TC', 'route' => 'admin.certificates', 'active' => 'admin.certificates*', 'icon' => 'shield', 'badge' => 0],
                     ['label' => 'Notices & Inbox', 'route' => 'admin.notices', 'active' => 'admin.notices*', 'icon' => 'megaphone', 'badge' => 0],
                 ],
                 'Reports' => [
@@ -83,15 +91,23 @@
                 'Academics' => [
                     ['label' => 'Admissions', 'route' => 'admin.admissions', 'active' => 'admin.admissions*', 'icon' => 'inbox', 'badge' => $pendingAdmissionsCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
                     ['label' => 'Students', 'route' => 'admin.students', 'active' => 'admin.students*', 'icon' => 'cap', 'badge' => 0],
+                    ['label' => 'Promotions & History', 'route' => 'admin.promotions', 'active' => 'admin.promotions*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Classes & Staff', 'route' => 'admin.academics', 'active' => 'admin.academics*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance*', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'Homework', 'route' => 'admin.homework', 'active' => 'admin.homework*', 'icon' => 'book', 'badge' => 0],
                     ['label' => 'Timetable', 'route' => 'admin.timetable', 'active' => 'admin.timetable*', 'icon' => 'calendar', 'badge' => 0],
                     ['label' => 'Exams & Approval', 'route' => 'admin.exams', 'active' => 'admin.exams*', 'icon' => 'chart', 'badge' => $submittedMarksCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
-                    ['label' => 'Marks Entry', 'route' => 'admin.marks', 'active' => 'admin.marks*', 'icon' => 'pencil', 'badge' => 0],
+                    ['label' => 'Marks Entry', 'route' => 'admin.marks', 'active' => 'admin.marks', 'icon' => 'pencil', 'badge' => 0],
+                    ['label' => 'Marks Revisions', 'route' => 'admin.marks.revisions', 'active' => 'admin.marks.revisions', 'icon' => 'shield', 'badge' => 0],
+                ],
+                'HR & Payroll' => [
+                    ['label' => 'Leave Management', 'route' => 'admin.leaves', 'active' => 'admin.leaves*', 'icon' => 'calendar', 'badge' => 0],
+                    ['label' => 'Staff Payroll', 'route' => 'admin.payroll', 'active' => 'admin.payroll*', 'icon' => 'cash', 'badge' => 0],
                 ],
                 'Finance & Ops' => [
                     ['label' => 'Fees & Invoices', 'route' => 'admin.fees', 'active' => 'admin.fees*', 'icon' => 'cash', 'badge' => $unpaidInvoicesCount, 'badgeClass' => 'bg-gray-100 text-gray-700'],
                     ['label' => 'Library', 'route' => 'admin.library', 'active' => 'admin.library*', 'icon' => 'book', 'badge' => $overdueBooksCount, 'badgeClass' => 'bg-rose-100 text-rose-700'],
+                    ['label' => 'Certificates & TC', 'route' => 'admin.certificates', 'active' => 'admin.certificates*', 'icon' => 'shield', 'badge' => 0],
                     ['label' => 'Notices & Inbox', 'route' => 'admin.notices', 'active' => 'admin.notices*', 'icon' => 'megaphone', 'badge' => 0],
                 ],
                 'Reports' => [
@@ -111,6 +127,9 @@
                 'Attendance' => [
                     ['label' => 'Take Attendance', 'route' => 'teacher.attendance', 'active' => 'teacher.attendance', 'icon' => 'check', 'badge' => 0],
                 ],
+                'Homework' => [
+                    ['label' => 'Homework & Submission', 'route' => 'teacher.homework', 'active' => 'teacher.homework*', 'icon' => 'book', 'badge' => 0],
+                ],
                 'Examination' => [
                     ['label' => 'Exam Schedule', 'route' => 'teacher.exams', 'active' => 'teacher.exams*', 'icon' => 'calendar', 'badge' => 0],
                     ['label' => 'Marks Entry', 'route' => 'teacher.marks', 'active' => 'teacher.marks*', 'icon' => 'pencil', 'badge' => 0],
@@ -118,6 +137,9 @@
                 ],
                 'Students' => [
                     ['label' => 'Student List', 'route' => 'teacher.students', 'active' => 'teacher.students*', 'icon' => 'users', 'badge' => 0],
+                ],
+                'HR' => [
+                    ['label' => 'My Leave', 'route' => 'leaves.index', 'active' => 'leaves.*', 'icon' => 'calendar', 'badge' => 0],
                 ],
                 'Reports' => [
                     ['label' => 'Attendance Report', 'route' => 'teacher.attendance.report', 'active' => 'teacher.attendance.report', 'icon' => 'chart', 'badge' => 0],
@@ -128,23 +150,27 @@
                 'Student Portal' => [
                     ['label' => 'My Dashboard', 'route' => 'student.dashboard', 'active' => 'student.dashboard', 'icon' => 'home', 'badge' => 0],
                     ['label' => 'Class Routine', 'route' => 'student.timetable', 'active' => 'student.timetable', 'icon' => 'calendar', 'badge' => 0],
+                    ['label' => 'Homework', 'route' => 'student.homework', 'active' => 'student.homework*', 'icon' => 'book', 'badge' => 0],
                 ],
             ],
             'parent' => [
                 'Guardian Portal' => [
                     ['label' => 'Children Overview', 'route' => 'parent.dashboard', 'active' => 'parent.dashboard', 'icon' => 'users', 'badge' => 0],
+                    ['label' => 'Homework', 'route' => 'parent.homework', 'active' => 'parent.homework*', 'icon' => 'book', 'badge' => 0],
                 ],
             ],
             'accountant' => [
                 'Finance' => [
                     ['label' => 'Accounts Dashboard', 'route' => 'accountant.dashboard', 'active' => 'accountant.dashboard', 'icon' => 'home', 'badge' => 0],
                     ['label' => 'Fees & Collection', 'route' => 'accountant.fees', 'active' => 'accountant.fees*', 'icon' => 'cash', 'badge' => $unpaidInvoicesCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
+                    ['label' => 'My Leave', 'route' => 'leaves.index', 'active' => 'leaves.*', 'icon' => 'calendar', 'badge' => 0],
                 ],
             ],
             'librarian' => [
                 'Library' => [
                     ['label' => 'Library Dashboard', 'route' => 'librarian.dashboard', 'active' => 'librarian.dashboard', 'icon' => 'home', 'badge' => 0],
                     ['label' => 'Books & Issue', 'route' => 'librarian.library', 'active' => 'librarian.library*', 'icon' => 'book', 'badge' => $overdueBooksCount, 'badgeClass' => 'bg-rose-100 text-rose-700'],
+                    ['label' => 'My Leave', 'route' => 'leaves.index', 'active' => 'leaves.*', 'icon' => 'calendar', 'badge' => 0],
                 ],
             ],
             default => [],

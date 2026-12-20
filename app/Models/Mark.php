@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Mark extends Model
 {
@@ -50,5 +51,10 @@ class Mark extends Model
     public function reviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(MarkRevision::class)->orderByDesc('created_at');
     }
 }

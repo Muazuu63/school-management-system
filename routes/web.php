@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Admin\AcademicController;
 use App\Http\Controllers\Admin\AdmissionController;
+use App\Http\Controllers\Admin\CertificateController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\NoticeController;
+use App\Http\Controllers\Admin\PromotionController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Auth\PortalAuthController;
 use App\Http\Controllers\Portal\RoleDashboardController;
@@ -14,7 +16,10 @@ use App\Http\Controllers\Shared\BulkMarksImportController;
 use App\Http\Controllers\Shared\ExamMarkController;
 use App\Http\Controllers\Shared\ExportController;
 use App\Http\Controllers\Shared\FeeController;
+use App\Http\Controllers\Shared\HomeworkController;
+use App\Http\Controllers\Shared\LeavePayrollController;
 use App\Http\Controllers\Shared\LibraryController;
+use App\Http\Controllers\Shared\MarkRevisionController;
 use App\Http\Controllers\Shared\ReportsController;
 use App\Http\Controllers\Shared\ResultCardController;
 use App\Http\Controllers\Shared\SectionManageController;
@@ -34,6 +39,7 @@ Route::controller(PublicSiteController::class)->group(function () {
     Route::get('/contact', 'contactForm')->name('public.contact');
     Route::post('/contact', 'contactStore')->middleware('throttle:6,1')->name('public.contact.store');
 });
+Route::get('/verify-certificate/{code}', [CertificateController::class, 'verify'])->name('certificates.verify');
 
 // ==================== UNIFIED PORTAL AUTH ====================
 Route::middleware('guest')->group(function () {
@@ -116,6 +122,28 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::get('/reports/attendance', [ReportsController::class, 'attendanceReport'])->name('reports.attendance');
     Route::get('/reports/academic', [ReportsController::class, 'academicReport'])->name('reports.academic');
 
+    // Student Lifecycle, Certificates & Audit
+    Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions');
+    Route::post('/promotions', [PromotionController::class, 'promote'])->middleware('role:admin')->name('promotions.store');
+    Route::get('/certificates', [CertificateController::class, 'index'])->name('certificates');
+    Route::post('/certificates', [CertificateController::class, 'store'])->middleware('role:admin')->name('certificates.store');
+    Route::post('/certificates/{certificate}/revoke', [CertificateController::class, 'revoke'])->middleware('role:admin')->name('certificates.revoke');
+    Route::get('/marks/revisions', [MarkRevisionController::class, 'index'])->name('marks.revisions');
+
+    // Homework
+    Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
+    Route::post('/homework', [HomeworkController::class, 'store'])->middleware('role:admin')->name('homework.store');
+    Route::delete('/homework/{homework}', [HomeworkController::class, 'destroy'])->middleware('role:admin')->name('homework.destroy');
+    Route::get('/homework/{homework}/submissions', [HomeworkController::class, 'submissions'])->name('homework.submissions');
+    Route::post('/homework/submissions/{submission}/grade', [HomeworkController::class, 'grade'])->middleware('role:admin')->name('homework.grade');
+
+    // HR, Leaves & Payroll
+    Route::get('/leaves', [LeavePayrollController::class, 'leaves'])->name('leaves');
+    Route::post('/leaves/{leave}/review', [LeavePayrollController::class, 'reviewLeave'])->middleware('role:admin')->name('leaves.review');
+    Route::get('/payroll', [LeavePayrollController::class, 'payroll'])->name('payroll');
+    Route::post('/payroll/generate', [LeavePayrollController::class, 'generatePayroll'])->middleware('role:admin')->name('payroll.generate');
+    Route::post('/payroll/{payroll}/pay', [LeavePayrollController::class, 'markPayrollPaid'])->middleware('role:admin')->name('payroll.pay');
+
     // Fees & Library (admin shortcut)
     Route::get('/fees', [FeeController::class, 'index'])->name('fees');
     Route::post('/fees/heads', [FeeController::class, 'storeHead'])->name('fees.heads.store');
@@ -164,6 +192,13 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     // Students
     Route::get('/students', [TeacherPortalController::class, 'students'])->name('students');
 
+    // Homework & Assignments
+    Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
+    Route::post('/homework', [HomeworkController::class, 'store'])->name('homework.store');
+    Route::delete('/homework/{homework}', [HomeworkController::class, 'destroy'])->name('homework.destroy');
+    Route::get('/homework/{homework}/submissions', [HomeworkController::class, 'submissions'])->name('homework.submissions');
+    Route::post('/homework/submissions/{submission}/grade', [HomeworkController::class, 'grade'])->name('homework.grade');
+
     // Excel Exports
     Route::get('/exports/attendance', [ExportController::class, 'attendanceExcel'])->name('exports.attendance');
     Route::get('/exports/marks', [ExportController::class, 'subjectMarksExcel'])->name('exports.marks');
@@ -174,11 +209,21 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
 Route::middleware(['auth', 'role:student'])->prefix('student')->name('student.')->group(function () {
     Route::get('/', [RoleDashboardController::class, 'student'])->name('dashboard');
     Route::get('/timetable', [TimetableController::class, 'student'])->name('timetable');
+    Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
+    Route::post('/homework/{homework}/submit', [HomeworkController::class, 'submit'])->name('homework.submit');
 });
 
 // ==================== PARENT PORTAL ====================
 Route::middleware(['auth', 'role:parent'])->prefix('parent')->name('parent.')->group(function () {
     Route::get('/', [RoleDashboardController::class, 'parent'])->name('dashboard');
+    Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
+});
+
+// ==================== SHARED AUTH ROUTES (LEAVES & CERTIFICATES) ====================
+Route::middleware('auth')->group(function () {
+    Route::get('/certificates/{certificate}/print', [CertificateController::class, 'show'])->middleware('role:super_admin,admin')->name('certificates.print');
+    Route::get('/leaves', [LeavePayrollController::class, 'leaves'])->middleware('role:teacher,accountant,librarian,admin,super_admin')->name('leaves.index');
+    Route::post('/leaves', [LeavePayrollController::class, 'storeLeave'])->middleware('role:teacher,accountant,librarian,admin')->name('leaves.store');
 });
 
 // ==================== ACCOUNTANT PORTAL ====================

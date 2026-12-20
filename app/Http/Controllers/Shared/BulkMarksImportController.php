@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
 use App\Models\Exam;
 use App\Models\Mark;
+use App\Models\MarkRevision;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
@@ -265,7 +266,10 @@ class BulkMarksImportController extends Controller
                     continue;
                 }
 
-                Mark::query()->updateOrCreate(
+                $oldValue = $existingMark?->marks_obtained;
+                $oldStatus = $existingMark?->status;
+
+                $savedMark = Mark::query()->updateOrCreate(
                     [
                         'exam_id' => $exam->id,
                         'student_id' => $student->id,
@@ -279,6 +283,20 @@ class BulkMarksImportController extends Controller
                         'reviewed_by' => $targetStatus === 'approved' ? $user->id : null,
                     ]
                 );
+
+                MarkRevision::query()->create([
+                    'mark_id' => $savedMark->id,
+                    'exam_id' => $exam->id,
+                    'student_id' => $student->id,
+                    'subject_id' => $subject->id,
+                    'old_value' => $oldValue,
+                    'new_value' => bcadd((string) $marks, '0', 2),
+                    'old_status' => $oldStatus,
+                    'new_status' => $targetStatus,
+                    'source' => 'quick_import',
+                    'changed_by' => $user->id,
+                    'created_at' => now(),
+                ]);
                 $savedMarksCount++;
             }
 
