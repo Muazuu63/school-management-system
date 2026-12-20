@@ -111,29 +111,6 @@
                 </div>
             </form>
         </div>
-
-        <div class="erp-card p-6">
-            <h3 class="font-semibold text-gray-900 mb-4">Change Password</h3>
-            <form action="{{ route('password.update') }}" method="POST" class="grid sm:grid-cols-3 gap-4 items-end">
-                @csrf
-                @method('PUT')
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Current Password</label>
-                    <x-password-input name="current_password" autocomplete="current-password" class="rounded-lg border-gray-300 py-2" />
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">New Password (8+)</label>
-                    <x-password-input name="password" minlength="8" autocomplete="new-password" class="rounded-lg border-gray-300 py-2" />
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Confirm Password</label>
-                    <x-password-input name="password_confirmation" minlength="8" autocomplete="new-password" class="rounded-lg border-gray-300 py-2" />
-                </div>
-                <div class="sm:col-span-3">
-                    <button type="submit" class="erp-btn-secondary">Update Password</button>
-                </div>
-            </form>
-        </div>
     </div>
 </div>
 @endsection
