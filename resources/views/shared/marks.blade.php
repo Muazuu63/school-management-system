@@ -6,12 +6,152 @@
 @php
     $baseRoute = $isTeacher ? 'teacher.marks' : 'admin.marks';
     $storeRoute = $isTeacher ? 'teacher.marks.store' : 'admin.marks.store';
+    $quickImportRoute = $isTeacher ? 'teacher.marks.quick-import' : 'admin.marks.quick-import';
     $marksExportRoute = $isTeacher ? 'teacher.exports.marks' : 'admin.exports.marks';
     $resultsExportRoute = $isTeacher ? 'teacher.exports.results' : 'admin.exports.results';
+    $defaultExamId = $selectedExam?->id ?? $exams->first()?->id ?? '';
 @endphp
 
-<div class="erp-card p-5">
-    <form action="{{ route($baseRoute) }}" method="GET" class="grid sm:grid-cols-4 gap-3 items-end">
+<div class="space-y-4"
+     @if(! $isReadOnly)
+     x-data="{
+         quickOpen: false,
+         quickStep: 1,
+         qExamId: @js((string) $defaultExamId),
+         qClass: @js($selectedSection?->schoolClass?->name ?? ''),
+         qSectionChoice: @js($selectedSection && in_array($selectedSection->name, ['None','A','B','C','D','E','F'], true) ? $selectedSection->name : 'A'),
+         qCustomSection: '',
+         qSubject: @js($selectedSubject?->name ?? ''),
+         qFullMarks: @js($selectedSubject ? (float) $selectedSubject->full_marks : 100),
+         qPassMarks: @js($selectedSubject ? (float) $selectedSubject->pass_marks : 33),
+         qRaw: '',
+         qRows: [],
+         qError: '',
+         qFormattedClass() {
+             const c = (this.qClass || '').trim();
+             if (!c) return '';
+             return /^\d{1,2}$/.test(c) ? 'Class ' + parseInt(c, 10) : c;
+         },
+         qResolvedSection() {
+             if (this.qSectionChoice === '__custom__') return (this.qCustomSection || '').trim();
+             return this.qSectionChoice;
+         },
+         qPreviewLabel() {
+             const c = this.qFormattedClass();
+             const s = this.qResolvedSection();
+             if (!c) return '';
+             return s && s.toLowerCase() !== 'none' ? c + ' – ' + s : c;
+         },
+         openQuickAdd() {
+             this.qError = '';
+             this.quickStep = 1;
+             this.quickOpen = true;
+         },
+         closeQuickAdd() {
+             this.quickOpen = false;
+             this.qError = '';
+         },
+         qParse() {
+             this.qError = '';
+             if (!this.qExamId) {
+                 this.qError = 'Please select an Exam.';
+                 return;
+             }
+             if (!this.qFormattedClass()) {
+                 this.qError = 'Please enter a Class (e.g. 7 or Class 7).';
+                 return;
+             }
+             if (this.qSectionChoice === '__custom__' && !this.qResolvedSection()) {
+                 this.qError = 'Please enter a custom Section name or pick None / A / B / C.';
+                 return;
+             }
+             if (!(this.qSubject || '').trim()) {
+                 this.qError = 'Please enter a Subject name (e.g. Mathematics).';
+                 return;
+             }
+             const full = parseFloat(this.qFullMarks);
+             const pass = parseFloat(this.qPassMarks);
+             if (isNaN(full) || full <= 0) {
+                 this.qError = 'Full Marks must be greater than 0.';
+                 return;
+             }
+             if (isNaN(pass) || pass < 0 || pass > full) {
+                 this.qError = 'Pass Marks must be between 0 and Full Marks.';
+                 return;
+             }
+             const lines = this.qRaw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+             if (lines.length === 0) {
+                 this.qError = 'Please paste at least one row (e.g. Ayaan Karim-2600001-85).';
+                 return;
+             }
+             const rows = [];
+             const bad = [];
+             lines.forEach((line, idx) => {
+                 const parts = line.split(/[\s]*[-–—,|:\t]+[\s]*/).map(p => p.trim()).filter(Boolean);
+                 let name = '';
+                 let studentNo = '';
+                 let marks = '';
+                 if (parts.length >= 3) {
+                     const last = parts[parts.length - 1];
+                     const secondLast = parts[parts.length - 2];
+                     if (/^\d+(\.\d+)?$/.test(last)) {
+                         marks = last;
+                         studentNo = secondLast;
+                         name = parts.slice(0, -2).join(' - ');
+                     } else {
+                         bad.push('Line ' + (idx + 1));
+                     }
+                 } else if (parts.length === 2) {
+                     if (/^[A-Za-z0-9]+$/.test(parts[0]) && /\d/.test(parts[0]) && /^\d+(\.\d+)?$/.test(parts[1])) {
+                         studentNo = parts[0];
+                         marks = parts[1];
+                     } else if (/^[A-Za-z0-9]+$/.test(parts[1])) {
+                         name = parts[0];
+                         studentNo = parts[1];
+                     } else {
+                         bad.push('Line ' + (idx + 1));
+                     }
+                 } else {
+                     bad.push('Line ' + (idx + 1));
+                 }
+                 if (studentNo) {
+                     rows.push({ uid: Date.now() + idx + Math.random(), name, student_no: studentNo, marks });
+                 }
+             });
+             if (rows.length === 0) {
+                 this.qError = 'Could not parse any valid rows. Example: Ayaan Karim-2600001-85';
+                 return;
+             }
+             this.qRows = rows;
+             if (bad.length > 0) {
+                 this.qError = bad.length + ' line(s) skipped (' + bad.join(', ') + '). Please review below.';
+             }
+             this.quickStep = 2;
+         },
+         qAddRow() {
+             this.qRows.push({ uid: Date.now() + Math.random(), name: '', student_no: '', marks: '' });
+         },
+         qRemoveRow(index) {
+             this.qRows.splice(index, 1);
+         },
+         qDuplicateIds() {
+             const counts = {};
+             this.qRows.forEach(r => {
+                 const k = (r.student_no || '').trim().toLowerCase();
+                 if (k) counts[k] = (counts[k] || 0) + 1;
+             });
+             return Object.keys(counts).filter(k => counts[k] > 1);
+         },
+         qHasOverMax() {
+             const full = parseFloat(this.qFullMarks) || 0;
+             return this.qRows.some(r => r.marks !== '' && r.marks !== null && parseFloat(r.marks) > full);
+         }
+     }"
+     @endif
+>
+
+<div class="erp-card p-5 flex flex-wrap justify-between items-end gap-3">
+    <form action="{{ route($baseRoute) }}" method="GET" class="flex-1 grid sm:grid-cols-4 gap-3 items-end min-w-[260px]">
         <div>
             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Exam</label>
             <select name="exam_id" required class="erp-input">
@@ -35,6 +175,12 @@
         </div>
         <button type="submit" @if(! $isReadOnly) name="popup" value="1" @endif class="erp-btn-primary">{{ $isReadOnly ? 'View Marks' : 'Load Sheet' }}</button>
     </form>
+
+    @if(! $isReadOnly)
+        <button type="button" @click="openQuickAdd()" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-sm font-semibold hover:bg-emerald-500 shadow-sm transition inline-flex items-center gap-1.5 shrink-0">
+            <span>+ Quick Add</span>
+        </button>
+    @endif
 </div>
 
 @if($selectedExam && $selectedSection && $selectedSubject)
@@ -267,4 +413,168 @@
         </div>
     @endif
 @endif
+
+@if(! $isReadOnly)
+    <!-- 2-Step Quick Add Marks Popup Modal -->
+    <div x-show="quickOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="closeQuickAdd()">
+        <div @click.outside="closeQuickAdd()" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70 shrink-0">
+                <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600" x-text="quickStep === 1 ? 'Step 1 of 2 · Class, Subject & Raw Data' : 'Step 2 of 2 · Review, Edit & Save'"></div>
+                    <h2 class="text-base font-bold text-gray-900">Quick Add Marks (Bulk Import)</h2>
+                </div>
+                <button type="button" @click="closeQuickAdd()" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 hover:text-gray-700 text-lg leading-none" aria-label="Close">×</button>
+            </div>
+
+            <!-- STEP 1: Raw Input -->
+            <div x-show="quickStep === 1" class="p-6 space-y-4 overflow-y-auto flex-1">
+                <div x-show="qError" x-cloak class="rounded-lg bg-rose-50 ring-1 ring-rose-200 px-3.5 py-2 text-xs font-medium text-rose-700" x-text="qError"></div>
+
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Exam *</label>
+                        <select x-model="qExamId" class="erp-input">
+                            <option value="">Select Exam</option>
+                            @foreach($exams as $ex)
+                                <option value="{{ $ex->id }}">{{ $ex->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject *</label>
+                        <input type="text" x-model="qSubject" placeholder="e.g. Mathematics, English" class="erp-input">
+                    </div>
+                </div>
+
+                <div class="grid sm:grid-cols-4 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class *</label>
+                        <input type="text" x-model="qClass" placeholder="e.g. 7 (auto becomes Class 7)" class="erp-input">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section *</label>
+                        <select x-model="qSectionChoice" class="erp-input">
+                            <option value="None">None</option>
+                            <option value="A">A</option>
+                            <option value="B">B</option>
+                            <option value="C">C</option>
+                            <option value="D">D</option>
+                            <option value="E">E</option>
+                            <option value="F">F</option>
+                            <option value="__custom__">Edit (Custom)</option>
+                        </select>
+                    </div>
+                    <div x-show="qSectionChoice === '__custom__'" x-cloak>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Custom</label>
+                        <input type="text" x-model="qCustomSection" placeholder="Rose" class="erp-input">
+                    </div>
+                </div>
+
+                <div class="grid sm:grid-cols-3 gap-3 items-end">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Full Marks *</label>
+                        <input type="number" step="0.01" min="1" x-model="qFullMarks" class="erp-input">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Pass Marks *</label>
+                        <input type="number" step="0.01" min="0" x-model="qPassMarks" class="erp-input">
+                    </div>
+                    <div x-show="qPreviewLabel()" class="rounded-lg bg-amber-50/70 ring-1 ring-amber-200 px-3 py-2 text-xs text-gray-700 truncate">
+                        Target: <strong class="text-amber-800" x-text="qPreviewLabel()"></strong>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Paste Raw Data (One student per line) *</label>
+                    <textarea x-model="qRaw" rows="7" class="erp-input font-mono text-xs leading-relaxed" placeholder="Ayaan Karim-2600001-85&#10;Nusrat Jahan-2600002-92&#10;Tariqul Islam, 2600003, 74&#10;2600006-68"></textarea>
+                    <p class="text-[11px] text-gray-500 mt-1">
+                        Supported formats: <code>Name-ID-Mark</code>, <code>Name, ID, Mark</code>, <code>Name | ID | Mark</code>, <code>ID-Mark</code>, Excel tab-copy, or <code>Name-ID</code> (mark blank). Blank lines are ignored.
+                    </p>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                    <button type="button" @click="closeQuickAdd()" class="erp-btn-secondary text-xs">Cancel</button>
+                    <button type="button" @click="qParse()" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm">
+                        Parse &amp; Check →
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 2: Verify, Edit & Save -->
+            <form x-show="quickStep === 2" x-cloak action="{{ route($quickImportRoute) }}" method="POST" class="flex flex-col max-h-[80vh] overflow-hidden">
+                @csrf
+                <input type="hidden" name="exam_id" :value="qExamId">
+                <input type="hidden" name="class_name" :value="qFormattedClass()">
+                <input type="hidden" name="section_name" :value="qResolvedSection()">
+                <input type="hidden" name="subject_name" :value="qSubject">
+                <input type="hidden" name="full_marks" :value="qFullMarks">
+                <input type="hidden" name="pass_marks" :value="qPassMarks">
+
+                <div class="px-6 py-3 bg-amber-50/70 border-b border-amber-200/70 flex flex-wrap justify-between items-center gap-2 text-xs shrink-0">
+                    <div>
+                        <strong class="text-gray-900" x-text="qPreviewLabel()"></strong>
+                        · <strong class="text-amber-800" x-text="qSubject"></strong>
+                        <span class="text-gray-500">(Full: <span x-text="qFullMarks"></span> · Pass: <span x-text="qPassMarks"></span>)</span>
+                    </div>
+                    <button type="button" @click="qAddRow()" class="font-semibold text-emerald-700 hover:underline">+ Add Row</button>
+                </div>
+
+                <div x-show="qError" x-cloak class="mx-6 mt-3 rounded-lg bg-amber-50 ring-1 ring-amber-200 px-3.5 py-2 text-xs text-amber-800" x-text="qError"></div>
+                <div x-show="qDuplicateIds().length > 0" x-cloak class="mx-6 mt-3 rounded-lg bg-rose-50 ring-1 ring-rose-200 px-3.5 py-2 text-xs font-medium text-rose-700">
+                    Duplicate Student ID detected: <span x-text="qDuplicateIds().join(', ')"></span>. Please fix before saving.
+                </div>
+                <div x-show="qHasOverMax()" x-cloak class="mx-6 mt-3 rounded-lg bg-rose-50 ring-1 ring-rose-200 px-3.5 py-2 text-xs font-medium text-rose-700">
+                    One or more marks exceed Full Marks (<span x-text="qFullMarks"></span>).
+                </div>
+
+                <div class="overflow-y-auto flex-1 px-6 py-3">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50 text-xs uppercase text-gray-500 border-b border-gray-100 sticky top-0">
+                            <tr>
+                                <th class="px-2 py-2 text-center w-10">#</th>
+                                <th class="px-2 py-2 text-left">Student Name</th>
+                                <th class="px-2 py-2 text-left w-36">Student ID *</th>
+                                <th class="px-2 py-2 text-left w-28">Marks</th>
+                                <th class="px-2 py-2 text-center w-12"></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <template x-for="(row, index) in qRows" :key="row.uid">
+                                <tr :class="qDuplicateIds().includes((row.student_no || '').trim().toLowerCase()) || (row.marks !== '' && parseFloat(row.marks) > parseFloat(qFullMarks)) ? 'bg-rose-50/70' : ''">
+                                    <td class="px-2 py-2 text-center text-xs font-bold text-gray-500" x-text="index + 1"></td>
+                                    <td class="px-2 py-2">
+                                        <input type="text" :name="'rows[' + index + '][name]'" x-model="row.name" placeholder="Name (required for new ID)" class="erp-input text-xs py-1.5">
+                                    </td>
+                                    <td class="px-2 py-2">
+                                        <input type="text" :name="'rows[' + index + '][student_no]'" x-model="row.student_no" required placeholder="2600001" class="erp-input font-mono text-xs py-1.5">
+                                    </td>
+                                    <td class="px-2 py-2">
+                                        <input type="number" step="0.01" min="0" :max="qFullMarks" :name="'rows[' + index + '][marks]'" x-model="row.marks" placeholder="0" class="erp-input text-xs font-semibold py-1.5">
+                                    </td>
+                                    <td class="px-2 py-2 text-center">
+                                        <button type="button" @click="qRemoveRow(index)" class="text-rose-500 hover:text-rose-700 font-bold text-base leading-none" title="Remove row">×</button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="px-6 py-3.5 border-t border-gray-100 bg-gray-50/80 flex flex-wrap justify-between items-center gap-3 shrink-0">
+                    <button type="button" @click="quickStep = 1; qError = ''" class="erp-btn-secondary text-xs">← Back</button>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs text-gray-500 mr-1">Rows: <strong class="text-gray-800" x-text="qRows.length"></strong></span>
+                        <button type="submit" name="submit_action" value="draft" :disabled="qDuplicateIds().length > 0 || qHasOverMax() || qRows.length === 0" class="erp-btn-secondary text-xs disabled:opacity-50">Save Draft</button>
+                        <button type="submit" name="submit_action" value="submitted" :disabled="qDuplicateIds().length > 0 || qHasOverMax() || qRows.length === 0" class="rounded-lg bg-amber-500 px-3.5 py-2 text-white text-xs font-semibold hover:bg-amber-400 shadow-sm disabled:opacity-50">Submit for Approval</button>
+                        @if(! $isTeacher)
+                            <button type="submit" name="submit_action" value="approved" :disabled="qDuplicateIds().length > 0 || qHasOverMax() || qRows.length === 0" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm disabled:opacity-50">Save &amp; Approve</button>
+                        @endif
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+@endif
+</div>
 @endsection

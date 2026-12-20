@@ -10,6 +10,7 @@ use App\Http\Controllers\Portal\RoleDashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\Shared\AttendanceController;
+use App\Http\Controllers\Shared\BulkMarksImportController;
 use App\Http\Controllers\Shared\ExamMarkController;
 use App\Http\Controllers\Shared\ExportController;
 use App\Http\Controllers\Shared\FeeController;
@@ -106,6 +107,7 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::get('/exams/{exam}/merit', [ExamMarkController::class, 'meritList'])->name('exams.merit');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
     Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->middleware('role:admin')->name('marks.store');
+    Route::post('/marks/quick-import', [BulkMarksImportController::class, 'store'])->middleware('role:admin')->name('marks.quick-import');
     Route::get('/exports/attendance', [ExportController::class, 'attendanceExcel'])->name('exports.attendance');
     Route::get('/exports/marks', [ExportController::class, 'subjectMarksExcel'])->name('exports.marks');
     Route::get('/exports/exams/{exam}/results', [ExportController::class, 'examResultsExcel'])->name('exports.results');
@@ -156,6 +158,7 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     Route::get('/exams', [TeacherPortalController::class, 'exams'])->name('exams');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
     Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->name('marks.store');
+    Route::post('/marks/quick-import', [BulkMarksImportController::class, 'store'])->name('marks.quick-import');
     Route::get('/results', [TeacherPortalController::class, 'results'])->name('results');
 
     // Students
