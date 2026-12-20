@@ -119,7 +119,7 @@
                 <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Date</label>
                 <input type="date" name="date" value="{{ $date }}" max="{{ today()->toDateString() }}" class="erp-input">
             </div>
-            <button class="erp-btn-primary">View Attendance</button>
+            <button class="erp-btn-primary">{{ $isReadOnly ? 'View Attendance' : 'Take Attendance' }}</button>
         </form>
 
         @if($isTeacher)
