@@ -21,7 +21,7 @@ class PortalAuthController extends Controller
     {
         return view('auth.login', [
             'portal' => 'staff',
-            'mathQuestion' => $math->currentQuestion($request),
+            'mathQuestion' => $math->generate($request),
         ]);
     }
 
@@ -29,7 +29,7 @@ class PortalAuthController extends Controller
     {
         return view('auth.login', [
             'portal' => 'portal',
-            'mathQuestion' => $math->currentQuestion($request),
+            'mathQuestion' => $math->generate($request),
         ]);
     }
 
