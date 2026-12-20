@@ -51,23 +51,23 @@
 </div>
 
 <div class="grid lg:grid-cols-2 gap-5">
-    <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="font-bold text-slate-900 mb-3">Add Staff / Teacher</h2>
-        <form action="{{ route('admin.staff.store') }}" method="POST" class="grid sm:grid-cols-2 gap-2.5">
+    <div class="erp-card p-5">
+        <h2 class="font-bold text-gray-900 text-sm mb-3">Add Staff / Teacher</h2>
+        <form action="{{ route('admin.staff.store') }}" method="POST" autocomplete="off" class="grid sm:grid-cols-2 gap-2.5">
             @csrf
-            <input type="text" name="name" required placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <input type="text" name="employee_no" required placeholder="Employee ID (T1005)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <input type="text" name="designation" required placeholder="Designation" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <input type="text" name="phone" required placeholder="Phone" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <input type="number" name="basic_salary" required placeholder="Basic Salary" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <select name="role" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+            <input type="text" name="name" required placeholder="Full Name" autocomplete="off" class="erp-input">
+            <input type="text" name="employee_no" required placeholder="Employee ID (T1005)" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" class="erp-input">
+            <input type="text" name="designation" required placeholder="Designation" autocomplete="off" class="erp-input">
+            <input type="text" name="phone" required placeholder="Phone" autocomplete="off" class="erp-input">
+            <input type="number" name="basic_salary" required placeholder="Basic Salary" autocomplete="off" class="erp-input">
+            <select name="role" class="erp-input">
                 <option value="teacher">Teacher</option>
                 <option value="accountant">Accountant</option>
                 <option value="librarian">Librarian</option>
                 <option value="admin">Admin</option>
             </select>
-            <input type="password" name="password" required minlength="8" placeholder="Password (8+)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <button class="rounded-xl bg-emerald-600 text-white text-xs font-semibold py-2">Create Staff</button>
+            <x-password-input name="password" minlength="8" placeholder="Password (8+)" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" class="rounded-lg border-gray-300 py-2" />
+            <button class="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 shadow-sm">Create Staff</button>
         </form>
     </div>
 

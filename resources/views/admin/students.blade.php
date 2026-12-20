@@ -16,9 +16,9 @@
         <button @click="open = !open" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">+ Add Student</button>
     </div>
 
-    <form x-show="open" x-cloak action="{{ route('admin.students.store') }}" method="POST" class="grid sm:grid-cols-3 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
+    <form x-show="open" x-cloak action="{{ route('admin.students.store') }}" method="POST" autocomplete="off" class="grid sm:grid-cols-3 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
         @csrf
-        <input type="text" name="name" required placeholder="Student Name *" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <input type="text" name="name" required placeholder="Student Name *" autocomplete="off" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
         <select name="section_id" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             <option value="">Class / Section *</option>
             @foreach($classes as $c)
@@ -27,14 +27,14 @@
                 @endforeach
             @endforeach
         </select>
-        <input type="number" name="roll" required min="1" placeholder="Roll *" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <input type="text" name="guardian_name" required placeholder="Guardian Name *" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <input type="text" name="guardian_phone" required placeholder="Guardian Phone *" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <input type="number" name="roll" required min="1" placeholder="Roll *" autocomplete="off" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <input type="text" name="guardian_name" required placeholder="Guardian Name *" autocomplete="off" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <input type="text" name="guardian_phone" required placeholder="Guardian Phone *" autocomplete="off" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
         <select name="parent_user_id" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
             <option value="">Link Parent (opt)</option>
             @foreach($parents as $p)<option value="{{ $p->id }}">{{ $p->name }} ({{ $p->login }})</option>@endforeach
         </select>
-        <input type="password" name="password" required minlength="8" placeholder="Login Password (8+) *" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <x-password-input name="password" minlength="8" placeholder="Login Password (8+) *" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" class="rounded-xl border-slate-300 py-2" />
         <button class="rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 px-4 py-2">Enroll Student</button>
     </form>
 </div>
