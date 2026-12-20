@@ -3,20 +3,19 @@
 @section('page_title', 'Users & Role Management')
 
 @section('content')
-<div class="bg-white rounded-2xl border border-slate-200 p-5">
-    <h2 class="font-bold text-slate-900 mb-3">Create User Account</h2>
-    <form action="{{ route('superadmin.users.store') }}" method="POST" class="grid sm:grid-cols-3 lg:grid-cols-6 gap-3">
+<div class="erp-card p-5">
+    <h2 class="font-semibold text-gray-900 text-sm mb-3">Create User Account</h2>
+    <form action="{{ route('superadmin.users.store') }}" method="POST" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
         @csrf
-        <input type="text" name="name" required placeholder="Full Name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <input type="text" name="login" required placeholder="Login ID" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <input type="email" name="email" placeholder="Email (opt)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <select name="role" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+        <input type="text" name="name" required placeholder="Full Name" class="erp-input">
+        <input type="text" name="login" required placeholder="Login ID" class="erp-input">
+        <select name="role" required class="erp-input">
             @foreach($roles as $role)
                 <option value="{{ $role->value }}">{{ $role->label() }}</option>
             @endforeach
         </select>
-        <input type="password" name="password" required minlength="8" placeholder="Password (8+)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <button class="rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 px-4 py-2">Create User</button>
+        <input type="password" name="password" required minlength="8" placeholder="Password (8+)" class="erp-input">
+        <button class="erp-btn-primary">Create User</button>
     </form>
 </div>
 

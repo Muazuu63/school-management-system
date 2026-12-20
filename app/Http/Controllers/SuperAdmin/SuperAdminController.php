@@ -58,13 +58,12 @@ class SuperAdminController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'login' => ['required', 'string', 'max:60', 'unique:users,login'],
-            'email' => ['nullable', 'email', 'max:120', 'unique:users,email'],
             'phone' => ['nullable', 'string', 'max:30'],
             'role' => ['required', Rule::in(array_map(fn ($r) => $r->value, UserRole::cases()))],
             'password' => ['required', 'string', 'min:8'],
         ]);
 
-        $user = User::query()->create($data + ['is_active' => true]);
+        $user = User::query()->create($data + ['email' => null, 'is_active' => true]);
         AuditLogService::record('user.created', 'User', $user->id, "Created user {$user->login} ({$data['role']}).");
 
         return back()->with('ok', "User {$user->login} created.");
