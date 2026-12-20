@@ -23,11 +23,26 @@ class BulkClassImportTest extends TestCase
     {
         $teacher = User::query()->where('login', 'T1001')->firstOrFail();
 
-        $response = $this->actingAs($teacher)->post('/teacher/classes/bulk-import', [
+        // Without allow_transfer, moving an existing student from Class 6 - A is blocked
+        $this->actingAs($teacher)->post('/teacher/classes/bulk-import', [
             'class_name' => 'Class 9',
             'section_name' => 'A',
             'students' => [
-                ['name' => 'Ayaan Karim', 'student_no' => '2600001'], // existing student moved/updated
+                ['name' => 'Ayaan Karim', 'student_no' => '2600001'],
+            ],
+        ])->assertSessionHasErrors('students');
+        $this->assertDatabaseHas('students', [
+            'student_no' => '2600001',
+            'section_id' => Section::query()->where('name', 'A')->whereHas('schoolClass', fn ($q) => $q->where('name', 'Class 6'))->firstOrFail()->id,
+        ]);
+
+        // With explicit allow_transfer = 1, transfer succeeds
+        $response = $this->actingAs($teacher)->post('/teacher/classes/bulk-import', [
+            'class_name' => 'Class 9',
+            'section_name' => 'A',
+            'allow_transfer' => 1,
+            'students' => [
+                ['name' => 'Ayaan Karim', 'student_no' => '2600001'], // existing student explicitly transferred
                 ['name' => 'Nadia Sultana', 'student_no' => '2600101'], // new student
                 ['name' => 'Al-Amin Hossain', 'student_no' => '2600102'], // new hyphenated name
             ],

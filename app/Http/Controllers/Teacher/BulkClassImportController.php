@@ -29,6 +29,7 @@ class BulkClassImportController extends Controller
         $data = $request->validate([
             'class_name' => ['required', 'string', 'max:60'],
             'section_name' => ['required', 'string', 'max:40'],
+            'allow_transfer' => ['nullable', 'boolean'],
             'students' => ['required', 'array', 'min:1'],
             'students.*.name' => ['required', 'string', 'max:120'],
             'students.*.student_no' => ['required', 'string', 'max:30'],
@@ -37,6 +38,8 @@ class BulkClassImportController extends Controller
             'students.*.name.required' => 'Every student row must have a name.',
             'students.*.student_no.required' => 'Every student row must have a Student ID.',
         ]);
+
+        $allowTransfer = (bool) ($data['allow_transfer'] ?? false);
 
         $rawClassName = trim($data['class_name']);
         $className = preg_match('/^\d{1,2}$/', $rawClassName)
@@ -84,7 +87,7 @@ class BulkClassImportController extends Controller
             return back()->with('error', 'No active academic year found. Please ask Admin to create one first.');
         }
 
-        [$section, $createdCount, $updatedCount] = DB::transaction(function () use ($className, $sectionName, $normalizedRows, $year, $teacher) {
+        [$section, $createdCount, $updatedCount] = DB::transaction(function () use ($className, $sectionName, $normalizedRows, $year, $teacher, $allowTransfer) {
             $numericLevel = 1;
             if (preg_match('/(\d+)/', $className, $m)) {
                 $numericLevel = max(1, min(12, (int) $m[1]));
@@ -133,15 +136,24 @@ class BulkClassImportController extends Controller
                 $studentNo = $row['student_no'];
                 $name = $row['name'];
 
-                $existingStudent = Student::query()->with('user')->where('student_no', $studentNo)->first();
+                $existingStudent = Student::query()->with(['user', 'schoolClass:id,name', 'section:id,name'])->where('student_no', $studentNo)->first();
 
                 if ($existingStudent) {
+                    $sameSection = (int) $existingStudent->academic_year_id === (int) $year->id
+                        && (int) $existingStudent->section_id === (int) $section->id;
+
+                    if (! $sameSection && ! $allowTransfer) {
+                        $oldClass = $existingStudent->schoolClass?->name ?? 'another class';
+                        $oldSec = $existingStudent->section?->name ?? '';
+                        $oldLabel = ($oldSec && $oldSec !== 'None') ? "{$oldClass} – {$oldSec}" : $oldClass;
+                        throw ValidationException::withMessages([
+                            'students' => "Student ID {$studentNo} ({$existingStudent->user?->name}) is already enrolled in {$oldLabel}. Use a different Student ID, or tick 'Transfer existing students from another class' to move them.",
+                        ]);
+                    }
+
                     if ($existingStudent->user) {
                         $existingStudent->user->update(['name' => $name]);
                     }
-
-                    $sameSection = (int) $existingStudent->academic_year_id === (int) $year->id
-                        && (int) $existingStudent->section_id === (int) $section->id;
 
                     if (! $sameSection) {
                         $existingStudent->update([

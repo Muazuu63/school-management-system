@@ -560,6 +560,13 @@
                                 </tbody>
                             </table>
                         </div>
+                        <label class="flex items-start gap-2 rounded-lg bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs text-gray-700 cursor-pointer">
+                            <input type="checkbox" name="allow_transfer" value="1" class="mt-0.5 accent-amber-600">
+                            <span>
+                                <strong>Transfer existing students</strong> if a Student ID is already enrolled in another class.
+                                <span class="block text-[11px] text-gray-500">Leave unchecked to protect other classes from losing students accidentally.</span>
+                            </span>
+                        </label>
                     </div>
 
                     <div class="px-6 py-4 border-t border-gray-100 bg-gray-50/70 flex justify-between items-center gap-2 shrink-0">
