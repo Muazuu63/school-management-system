@@ -206,9 +206,10 @@ class SchoolSystemTest extends TestCase
         $query = "?exam_id={$exam->id}&section_id={$sec6A->id}&subject_id={$math->id}";
 
         $this->actingAs($superAdmin)
-            ->get("/admin/marks{$query}")
+            ->get("/admin/marks{$query}&popup=1")
             ->assertOk()
             ->assertSee('Read-Only View')
+            ->assertDontSee('marksModalOpen')
             ->assertDontSee('Save Draft')
             ->assertDontSee('Save &amp; Approve', false);
 
@@ -221,10 +222,11 @@ class SchoolSystemTest extends TestCase
                 'marks' => [],
             ])->assertForbidden();
 
-        // Admin retains marks entry access
+        // Admin retains marks entry access & popup opens on Load Sheet (popup=1)
         $this->actingAs($admin)
-            ->get("/admin/marks{$query}")
+            ->get("/admin/marks{$query}&popup=1")
             ->assertOk()
+            ->assertSee('marksModalOpen: true', false)
             ->assertSee('Save Draft')
             ->assertSee('Save &amp; Approve', false);
     }

@@ -159,6 +159,8 @@ class ExamMarkController extends Controller
                 ->keyBy('student_id');
         }
 
+        $isReadOnly = $request->user()->hasRole('super_admin');
+
         return view('shared.marks', [
             'exams' => $exams,
             'sections' => $sections->get(),
@@ -169,7 +171,8 @@ class ExamMarkController extends Controller
             'students' => $students,
             'existingMarks' => $existingMarks,
             'isTeacher' => (bool) $teacher,
-            'isReadOnly' => $request->user()->hasRole('super_admin'),
+            'isReadOnly' => $isReadOnly,
+            'openPopup' => ! $isReadOnly && $selectedExam && $selectedSection && $selectedSubject && $request->query('popup') === '1',
         ]);
     }
 
@@ -241,7 +244,15 @@ class ExamMarkController extends Controller
             $saved++;
         }
 
-        return back()->with('ok', "Saved {$saved} mark entry(s) as {$targetStatus}.");
+        $targetRoute = $request->user()->hasRole('teacher') ? 'teacher.marks' : 'admin.marks';
+
+        return redirect()
+            ->route($targetRoute, [
+                'exam_id' => $data['exam_id'],
+                'section_id' => $data['section_id'],
+                'subject_id' => $data['subject_id'],
+            ])
+            ->with('ok', "Saved {$saved} mark entry(s) as {$targetStatus}.");
     }
 
     private function authorizeTeacherMarkAccess(?Employee $teacher, Section $section, Subject $subject): void
