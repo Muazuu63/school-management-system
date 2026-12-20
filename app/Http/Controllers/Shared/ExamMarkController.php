@@ -116,8 +116,17 @@ class ExamMarkController extends Controller
             $assignments = $teacher->assignments()->get();
             $sections->whereIn('id', $assignments->pluck('section_id')->unique());
             $subjectIds = $assignments->pluck('subject_id')->filter()->unique();
-            if ($subjectIds->isNotEmpty()) {
-                $subjects->whereIn('id', $subjectIds);
+            $classTeacherClassIds = $assignments->where('is_class_teacher', true)->pluck('school_class_id')->unique();
+
+            if ($subjectIds->isNotEmpty() || $classTeacherClassIds->isNotEmpty()) {
+                $subjects->where(function ($q) use ($subjectIds, $classTeacherClassIds) {
+                    if ($subjectIds->isNotEmpty()) {
+                        $q->orWhereIn('id', $subjectIds);
+                    }
+                    if ($classTeacherClassIds->isNotEmpty()) {
+                        $q->orWhereIn('school_class_id', $classTeacherClassIds);
+                    }
+                });
             }
         }
 

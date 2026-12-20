@@ -11,8 +11,10 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\Shared\AttendanceController;
 use App\Http\Controllers\Shared\ExamMarkController;
+use App\Http\Controllers\Shared\ExportController;
 use App\Http\Controllers\Shared\FeeController;
 use App\Http\Controllers\Shared\LibraryController;
+use App\Http\Controllers\Shared\ResultCardController;
 use App\Http\Controllers\Shared\SectionManageController;
 use App\Http\Controllers\Shared\TimetableController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -47,6 +49,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/account/password', [PortalAuthController::class, 'changePasswordForm'])->name('password.form');
     Route::put('/account/password', [PortalAuthController::class, 'changePassword'])->name('password.update');
     Route::get('/receipts/{payment}', [FeeController::class, 'receipt'])->name('receipts.show');
+    Route::get('/results/card/{exam}/{student}', [ResultCardController::class, 'show'])->name('results.card');
     Route::get('/id-card/{student}', [StudentController::class, 'idCard'])->name('students.id-card')
         ->middleware('role:super_admin,admin,teacher,student,parent');
 });
@@ -101,6 +104,9 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::get('/exams/{exam}/merit', [ExamMarkController::class, 'meritList'])->name('exams.merit');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
     Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->middleware('role:admin')->name('marks.store');
+    Route::get('/exports/attendance', [ExportController::class, 'attendanceExcel'])->name('exports.attendance');
+    Route::get('/exports/marks', [ExportController::class, 'subjectMarksExcel'])->name('exports.marks');
+    Route::get('/exports/exams/{exam}/results', [ExportController::class, 'examResultsExcel'])->name('exports.results');
 
     // Fees & Library (admin shortcut)
     Route::get('/fees', [FeeController::class, 'index'])->name('fees');
@@ -130,6 +136,9 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
     Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->name('marks.store');
+    Route::get('/exports/attendance', [ExportController::class, 'attendanceExcel'])->name('exports.attendance');
+    Route::get('/exports/marks', [ExportController::class, 'subjectMarksExcel'])->name('exports.marks');
+    Route::get('/exports/exams/{exam}/results', [ExportController::class, 'examResultsExcel'])->name('exports.results');
     Route::get('/timetable', [TimetableController::class, 'teacher'])->name('timetable');
 });
 

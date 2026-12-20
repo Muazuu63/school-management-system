@@ -294,13 +294,21 @@
             <div x-show="!editing" class="erp-table-wrap">
                 <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
                     <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}</div>
-                    @if($isReadOnly)
-                        <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
-                    @elseif($students->isNotEmpty())
-                        <button type="button" @click="startEdit()" class="erp-btn-primary text-xs">
-                            {{ $hasMarkedRecords ? 'Edit Attendance' : 'Take Attendance' }}
-                        </button>
-                    @endif
+                    <div class="flex flex-wrap items-center gap-2">
+                        @php
+                            $attExportRoute = $isTeacher ? 'teacher.exports.attendance' : 'admin.exports.attendance';
+                        @endphp
+                        <a href="{{ route($attExportRoute, ['section_id' => $selectedSection->id]) }}" class="erp-btn-secondary text-xs">
+                            Export Total Excel (.xlsx)
+                        </a>
+                        @if($isReadOnly)
+                            <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
+                        @elseif($students->isNotEmpty())
+                            <button type="button" @click="startEdit()" class="erp-btn-primary text-xs">
+                                {{ $hasMarkedRecords ? 'Edit Attendance' : 'Take Attendance' }}
+                            </button>
+                        @endif
+                    </div>
                 </div>
 
                 <div class="overflow-x-auto">

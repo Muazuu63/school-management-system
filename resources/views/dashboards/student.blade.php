@@ -27,7 +27,12 @@
     <div class="erp-stat">
         <div class="text-xs font-medium text-gray-500">Latest GPA</div>
         <div class="text-3xl font-bold text-gray-900 tabular-nums mt-2">{{ $latestResult ? $latestResult['gpa'] : '—' }}</div>
-        <div class="text-xs text-amber-600 font-medium mt-1">{{ $latestResult ? "Rank #{$latestResult['rank']} ({$latestResult['letter']})" : 'No published result' }}</div>
+        <div class="text-xs text-amber-600 font-medium mt-1 flex items-center justify-between gap-2">
+            <span>{{ $latestResult ? "Rank #{$latestResult['rank']} ({$latestResult['letter']})" : 'No published result' }}</span>
+            @if($latestExam && $latestResult)
+                <a href="{{ route('results.card', [$latestExam, $student]) }}" class="underline font-semibold">Result Card</a>
+            @endif
+        </div>
     </div>
     <div class="erp-stat">
         <div class="text-xs font-medium text-gray-500">Total Fee Due</div>

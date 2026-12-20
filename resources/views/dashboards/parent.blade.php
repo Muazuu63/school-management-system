@@ -22,7 +22,12 @@
                 <div class="rounded-lg bg-gray-50 p-4 ring-1 ring-gray-950/5">
                     <div class="text-xs text-gray-500 font-medium">Latest GPA</div>
                     <div class="text-2xl font-bold text-gray-900 tabular-nums mt-1">{{ $entry['result'] ? $entry['result']['gpa'] : '—' }}</div>
-                    <div class="text-xs text-amber-600 mt-0.5">{{ $entry['result'] ? ($latestExam?->name.' · Rank #'.$entry['result']['rank']) : 'Not published' }}</div>
+                    <div class="text-xs text-amber-600 mt-0.5 flex items-center justify-between gap-2">
+                        <span>{{ $entry['result'] ? ($latestExam?->name.' · Rank #'.$entry['result']['rank']) : 'Not published' }}</span>
+                        @if($latestExam && $entry['result'])
+                            <a href="{{ route('results.card', [$latestExam, $child]) }}" class="underline font-semibold">Result Card</a>
+                        @endif
+                    </div>
                 </div>
                 <div class="rounded-lg bg-gray-50 p-4 ring-1 ring-gray-950/5">
                     <div class="text-xs text-gray-500 font-medium">Fee Due</div>

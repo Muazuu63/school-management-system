@@ -25,6 +25,7 @@
                     <th class="text-right px-4 py-3">Total</th>
                     <th class="text-center px-4 py-3">GPA</th>
                     <th class="text-center px-4 py-3">Status</th>
+                    <th class="text-right px-4 py-3 no-print">Result</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -38,6 +39,9 @@
                         <td class="px-4 py-3 text-center font-bold">{{ $row['gpa'] }} ({{ $row['letter'] }})</td>
                         <td class="px-4 py-3 text-center">
                             <span class="px-2 py-0.5 rounded-full text-xs font-semibold {{ $row['passed'] ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700' }}">{{ $row['passed'] ? 'Passed' : 'Failed' }}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right no-print">
+                            <a href="{{ route('results.card', [$exam, $row['student']]) }}" class="text-xs font-semibold text-amber-600 hover:underline">Result Card</a>
                         </td>
                     </tr>
                 @empty
