@@ -43,8 +43,7 @@
                 @auth
                     <a href="{{ route(auth()->user()->dashboardRoute()) }}" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">My Dashboard</a>
                 @else
-                    <a href="{{ route('login.portal') }}" class="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:border-indigo-400 hover:text-indigo-700 transition">Student / Parent</a>
-                    <a href="{{ route('login.staff') }}" class="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition shadow-sm">Staff Login</a>
+                    <a href="{{ route('login') }}" class="px-5 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition shadow-sm">Login</a>
                 @endauth
             </div>
 
@@ -59,9 +58,12 @@
             <a href="{{ route('public.results') }}" class="block py-1.5 font-medium text-slate-700">Results</a>
             <a href="{{ route('public.admission') }}" class="block py-1.5 font-medium text-slate-700">Admission</a>
             <a href="{{ route('public.contact') }}" class="block py-1.5 font-medium text-slate-700">Contact</a>
-            <div class="pt-2 flex gap-2 border-t border-slate-100">
-                <a href="{{ route('login.portal') }}" class="flex-1 text-center py-2 rounded-lg border border-slate-300 font-semibold text-slate-700">Student/Parent</a>
-                <a href="{{ route('login.staff') }}" class="flex-1 text-center py-2 rounded-lg bg-indigo-600 text-white font-semibold">Staff</a>
+            <div class="pt-2 border-t border-slate-100">
+                @auth
+                    <a href="{{ route(auth()->user()->dashboardRoute()) }}" class="block text-center py-2 rounded-lg bg-indigo-600 text-white font-semibold">My Dashboard</a>
+                @else
+                    <a href="{{ route('login') }}" class="block text-center py-2 rounded-lg bg-indigo-600 text-white font-semibold">Login</a>
+                @endauth
             </div>
         </div>
     </header>

@@ -27,10 +27,11 @@ Route::controller(PublicSiteController::class)->group(function () {
     Route::post('/contact', 'contactStore')->middleware('throttle:6,1')->name('public.contact.store');
 });
 
-// ==================== SEPARATE PORTAL AUTH ====================
+// ==================== UNIFIED PORTAL AUTH ====================
 Route::middleware('guest')->group(function () {
-    Route::get('/staff/login', [PortalAuthController::class, 'staffLoginForm'])->name('login.staff');
-    Route::get('/portal/login', [PortalAuthController::class, 'portalLoginForm'])->name('login.portal');
+    Route::get('/login', [PortalAuthController::class, 'loginForm'])->name('login');
+    Route::redirect('/staff/login', '/login')->name('login.staff');
+    Route::redirect('/portal/login', '/login')->name('login.portal');
     Route::post('/login', [PortalAuthController::class, 'login'])->middleware('throttle:15,1')->name('login.submit');
 });
 

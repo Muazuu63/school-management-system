@@ -17,14 +17,14 @@
 
 ## Security & Precision Invariants
 - `EnsureUserRole` middleware checks authenticated + `is_active` + strict role allowlist (`403`).
-- Separate login portals (`/staff/login` and `/portal/login`) prevent cross-portal login; throttled (`5 attempts / 60s` per `login|ip`) + server-side session **Math Challenge** (`MathChallengeService`: `+`/`-` both 2-digit `10–50`, `*`/`/` 1st 2-digit `10–50` & 2nd 1-digit `2–9` with exact integer division; single-use, no manual refresh button, generates fresh question on page reload).
+- Single unified `/login` portal (legacy `/staff/login` & `/portal/login` redirect to `/login`): all roles sign in with User ID (`superadmin`, `admin`, `T1001`, `ACC1001`, `LIB1001`, `2600001`), while **Parents** can sign in with their **Phone Number** (`01711000001`). Throttled (`5 attempts / 60s` per `login|ip`) + server-side session **Math Challenge** (`MathChallengeService`: `+`/`-` both 2-digit `10–50`, `*`/`/` 1st 2-digit `10–50` & 2nd 1-digit `2–9` with exact integer division; single-use, no manual refresh button, generates fresh question on page reload).
 - Money columns are `decimal(12,2)`; `FeeLedgerService` uses `bcmath` + `DB::transaction()` + `lockForUpdate()`.
 - Receipt & student routes enforce ownership (`student` sees own, `parent` sees linked children).
 - `SchoolDemoSeeder` only runs when `! app()->isProduction()`.
 
-## Local Demo Accounts (Dev Only — Password: `password`)
-- Staff Login (`/staff/login`): `superadmin`, `admin`, `T1001`, `T1002`, `ACC1001`, `LIB1001`
-- Portal Login (`/portal/login`): `2600001` (Student), `P1001` (Parent)
+## Local Demo Accounts (Dev Only — Unified `/login`, Password: `password`)
+- IDs: `superadmin`, `admin`, `T1001`, `T1002`, `ACC1001`, `LIB1001`, `2600001` (Student)
+- Parent Phone Number: `01711000001` (or ID `P1001`)
 
 ## Next Planned Modules
 - PDF export (`mpdf/mpdf` for Bangla Unicode receipts, ID cards, report cards) + Excel export (`phpoffice/phpspreadsheet`)

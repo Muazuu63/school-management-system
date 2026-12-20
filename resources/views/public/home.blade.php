@@ -43,17 +43,17 @@
 
 <section class="max-w-7xl mx-auto px-4 sm:px-6 -mt-8 relative z-10">
     <div class="grid md:grid-cols-3 gap-4">
-        <a href="{{ route('login.portal') }}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition">
-            <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Portal</div>
-            <div class="font-bold text-slate-900 mt-1">Student &amp; Parent Login</div>
-            <p class="text-xs text-slate-500 mt-1">View routine, attendance, published GPA results, and fee statements.</p>
+        <a href="{{ route('login') }}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition">
+            <div class="text-xs font-bold text-indigo-600 uppercase tracking-wider">Unified Access</div>
+            <div class="font-bold text-slate-900 mt-1">Login to Your Portal</div>
+            <p class="text-xs text-slate-500 mt-1">Sign in with your Student/Teacher/Staff/Admin ID or Parent phone number.</p>
         </a>
-        <a href="{{ route('login.staff') }}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition">
-            <div class="text-xs font-bold text-indigo-600 uppercase tracking-wider">Management</div>
-            <div class="font-bold text-slate-900 mt-1">Staff &amp; Admin Workspace</div>
-            <p class="text-xs text-slate-500 mt-1">Separate dashboards for Super Admin, Admin, Teacher, Accountant &amp; Librarian.</p>
+        <a href="{{ route('public.admission') }}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-emerald-300 transition">
+            <div class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Enrollment</div>
+            <div class="font-bold text-slate-900 mt-1">Online Admission</div>
+            <p class="text-xs text-slate-500 mt-1">Submit new student applications online and receive a tracking ID instantly.</p>
         </a>
-        <a href="{{ route('public.results') }}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-indigo-300 transition">
+        <a href="{{ route('public.results') }}" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md hover:border-amber-300 transition">
             <div class="text-xs font-bold text-amber-600 uppercase tracking-wider">Academics</div>
             <div class="font-bold text-slate-900 mt-1">Online Result Lookup</div>
             <p class="text-xs text-slate-500 mt-1">Instant subject-wise marksheet, GPA, and class merit position lookup.</p>

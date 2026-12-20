@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\MathChallengeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -17,18 +19,9 @@ use Illuminate\View\View;
 
 class PortalAuthController extends Controller
 {
-    public function staffLoginForm(Request $request, MathChallengeService $math): View
+    public function loginForm(Request $request, MathChallengeService $math): View
     {
         return view('auth.login', [
-            'portal' => 'staff',
-            'mathQuestion' => $math->generate($request),
-        ]);
-    }
-
-    public function portalLoginForm(Request $request, MathChallengeService $math): View
-    {
-        return view('auth.login', [
-            'portal' => 'portal',
             'mathQuestion' => $math->generate($request),
         ]);
     }
@@ -39,13 +32,15 @@ class PortalAuthController extends Controller
             'login' => ['required', 'string', 'max:100'],
             'password' => ['required', 'string', 'max:200'],
             'math_answer' => ['required', 'integer'],
-            'portal' => ['required', 'in:staff,portal'],
         ], [
+            'login.required' => 'Please enter your User ID or Phone Number.',
             'math_answer.required' => 'Please solve the math verification question.',
             'math_answer.integer' => 'Math answer must be a whole number.',
         ]);
 
-        $throttleKey = 'login:'.Str::lower(trim($data['login'])).'|'.$request->ip();
+        $identifier = trim($data['login']);
+        $throttleKey = 'login:'.Str::lower($identifier).'|'.$request->ip();
+
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
             throw ValidationException::withMessages([
@@ -60,42 +55,43 @@ class PortalAuthController extends Controller
             ]);
         }
 
-        $allowedRoles = $data['portal'] === 'portal'
-            ? UserRole::portalValues()
-            : UserRole::staffValues();
+        // Match by login ID (all roles) OR by phone number (parent accounts)
+        $user = User::query()
+            ->where('is_active', true)
+            ->where(function ($query) use ($identifier) {
+                $query->where('login', $identifier)
+                    ->orWhere(function ($q) use ($identifier) {
+                        $q->where('role', UserRole::Parent->value)
+                            ->where('phone', $identifier);
+                    });
+            })
+            ->first();
 
-        $attempted = Auth::attempt([
-            'login' => trim($data['login']),
-            'password' => $data['password'],
-            'is_active' => true,
-            fn ($query) => $query->whereIn('role', $allowedRoles),
-        ], $request->boolean('remember'));
-
-        if (! $attempted) {
+        if (! $user || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($throttleKey, 60);
             throw ValidationException::withMessages([
-                'login' => 'Invalid ID or password for this portal.',
+                'login' => 'Invalid ID / phone number or password.',
             ]);
         }
 
         RateLimiter::clear($throttleKey);
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        AuditLogService::record('auth.login', 'User', Auth::id(), Auth::user()->name.' signed in ('.$data['portal'].').');
+        AuditLogService::record('auth.login', 'User', $user->id, "{$user->name} signed in ({$user->roleValue()}).");
 
-        return redirect()->intended(route(Auth::user()->dashboardRoute()));
+        return redirect()->intended(route($user->dashboardRoute()));
     }
 
     public function logout(Request $request): RedirectResponse
     {
-        $portal = Auth::user()?->roleEnum()->portal() ?? 'staff';
         AuditLogService::record('auth.logout', 'User', Auth::id(), (Auth::user()?->name ?? 'User').' signed out.');
 
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route($portal === 'portal' ? 'login.portal' : 'login.staff');
+        return redirect()->route('login');
     }
 
     public function changePasswordForm(): View

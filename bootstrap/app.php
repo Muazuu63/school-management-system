@@ -17,13 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserRole::class,
         ]);
 
-        $middleware->redirectGuestsTo(function (Request $request) {
-            if ($request->is('student*', 'parent*', 'portal*')) {
-                return route('login.portal');
-            }
-
-            return route('login.staff');
-        });
+        $middleware->redirectGuestsTo(fn () => route('login'));
 
         $middleware->redirectUsersTo(function (Request $request) {
             return route($request->user()->dashboardRoute());

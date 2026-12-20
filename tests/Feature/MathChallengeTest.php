@@ -23,7 +23,7 @@ class MathChallengeTest extends TestCase
         $seenOperators = [];
 
         for ($i = 0; $i < 200; $i++) {
-            $request = Request::create('/staff/login', 'GET');
+            $request = Request::create('/login', 'GET');
             $request->setLaravelSession($this->app['session']->driver());
             $service->generate($request);
 
@@ -54,34 +54,31 @@ class MathChallengeTest extends TestCase
         $this->assertCount(4, $seenOperators);
     }
 
-    public function test_login_pages_generate_new_math_challenge_on_reload_without_refresh_route(): void
+    public function test_unified_login_page_generates_new_math_on_reload_and_redirects_legacy_urls(): void
     {
-        $this->get('/staff/login')->assertOk()->assertSee('Math Verification')->assertDontSee('New Question');
+        $this->get('/login')->assertOk()->assertSee('Math Verification')->assertDontSee('New Question');
         $seen = [session(MathChallengeService::SESSION_KEY)['question'] => true];
 
-        // Reloading the login page generates fresh math questions
         for ($i = 0; $i < 10; $i++) {
-            $this->get('/staff/login')->assertOk();
+            $this->get('/login')->assertOk();
             $seen[session(MathChallengeService::SESSION_KEY)['question']] = true;
         }
         $this->assertGreaterThan(1, count($seen));
 
-        $this->get('/portal/login')->assertOk()->assertSee('Math Verification')->assertDontSee('New Question');
-
-        // Manual refresh endpoint remains removed
+        $this->get('/staff/login')->assertRedirect('/login');
+        $this->get('/portal/login')->assertRedirect('/login');
         $this->get('/login/math-challenge')->assertNotFound();
     }
 
     public function test_login_rejects_wrong_math_answer_and_clears_challenge(): void
     {
-        $this->get('/staff/login')->assertOk();
+        $this->get('/login')->assertOk();
         $challenge = session(MathChallengeService::SESSION_KEY);
         $wrong = ((int) $challenge['answer']) + 1;
 
         $this->post('/login', [
             'login' => 'admin',
             'password' => 'password',
-            'portal' => 'staff',
             'math_answer' => $wrong,
         ])->assertSessionHasErrors('math_answer');
 
@@ -89,18 +86,46 @@ class MathChallengeTest extends TestCase
         $this->assertNull(session(MathChallengeService::SESSION_KEY));
     }
 
-    public function test_login_succeeds_with_correct_math_answer(): void
+    public function test_all_roles_login_by_id_and_parent_by_phone_number(): void
     {
-        $this->get('/staff/login')->assertOk();
+        $cases = [
+            ['superadmin', 'superadmin.dashboard'],
+            ['admin', 'admin.dashboard'],
+            ['T1001', 'teacher.dashboard'],
+            ['ACC1001', 'accountant.dashboard'],
+            ['LIB1001', 'librarian.dashboard'],
+            ['2600001', 'student.dashboard'],
+            ['01711000001', 'parent.dashboard'],
+        ];
+
+        foreach ($cases as [$identifier, $expectedRoute]) {
+            $this->get('/login')->assertOk();
+            $answer = session(MathChallengeService::SESSION_KEY)['answer'];
+
+            $this->post('/login', [
+                'login' => $identifier,
+                'password' => 'password',
+                'math_answer' => $answer,
+            ])->assertRedirect(route($expectedRoute));
+
+            $this->assertAuthenticated();
+            $this->post('/logout')->assertRedirect(route('login'));
+            $this->assertGuest();
+        }
+    }
+
+    public function test_non_parent_cannot_login_by_phone_number(): void
+    {
+        $this->get('/login')->assertOk();
         $answer = session(MathChallengeService::SESSION_KEY)['answer'];
 
+        // Student has guardian phone stored, should NOT be able to login with phone
         $this->post('/login', [
-            'login' => 'admin',
+            'login' => '01711000002',
             'password' => 'password',
-            'portal' => 'staff',
             'math_answer' => $answer,
-        ])->assertRedirect(route('admin.dashboard'));
+        ])->assertSessionHasErrors('login');
 
-        $this->assertAuthenticated();
+        $this->assertGuest();
     }
 }
