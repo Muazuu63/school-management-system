@@ -35,34 +35,45 @@ class PortalAuthController extends Controller
         ]);
     }
 
-    public function registerForm(): View
+    public function registerForm(Request $request, MathChallengeService $math): View
     {
         return view('auth.register', [
             'roles' => self::SELF_REGISTER_ROLES,
+            'mathQuestion' => $math->generate($request),
         ]);
     }
 
-    public function register(Request $request): RedirectResponse
+    public function register(Request $request, MathChallengeService $math): RedirectResponse
     {
+        $isParent = $request->input('role') === 'parent';
+
         $data = $request->validate([
             'role' => ['required', Rule::in(array_keys(self::SELF_REGISTER_ROLES))],
             'name' => ['required', 'string', 'max:120'],
-            'phone' => [
-                $request->input('role') === 'parent' ? 'required' : 'nullable',
-                'string',
-                'max:30',
-            ],
-            'email' => ['nullable', 'email', 'max:120', 'unique:users,email'],
+            'login' => $isParent ? ['nullable'] : ['required', 'string', 'max:60', 'unique:users,login'],
+            'phone' => $isParent ? ['required', 'string', 'max:30'] : ['nullable'],
             'password' => ['required', 'confirmed', Password::min(8)],
+            'math_answer' => ['required', 'integer'],
         ], [
             'role.in' => 'Invalid account type selected.',
+            'login.required' => 'Please enter your ID.',
+            'login.unique' => 'This ID is already registered.',
             'phone.required' => 'Phone number is required for Parent / Guardian accounts.',
+            'math_answer.required' => 'Please solve the math verification question.',
+            'math_answer.integer' => 'Math answer must be a whole number.',
         ]);
 
-        if ($data['role'] === 'parent') {
+        if (! $math->verify($request, (string) $data['math_answer'])) {
+            throw ValidationException::withMessages([
+                'math_answer' => 'Incorrect math answer. Please solve the new question.',
+            ]);
+        }
+
+        if ($isParent) {
+            $phone = trim((string) $data['phone']);
             $phoneTaken = User::query()
                 ->where('role', UserRole::Parent->value)
-                ->where('phone', trim((string) $data['phone']))
+                ->where('phone', $phone)
                 ->exists();
 
             if ($phoneTaken) {
@@ -70,15 +81,19 @@ class PortalAuthController extends Controller
                     'phone' => 'A parent account with this phone number already exists.',
                 ]);
             }
-        }
 
-        $loginId = $this->generateLoginId($data['role']);
+            $loginId = $this->generateParentInternalId();
+            $storedPhone = $phone;
+        } else {
+            $loginId = trim((string) $data['login']);
+            $storedPhone = null;
+        }
 
         $user = User::query()->create([
             'name' => trim($data['name']),
             'login' => $loginId,
-            'phone' => isset($data['phone']) && trim($data['phone']) !== '' ? trim($data['phone']) : null,
-            'email' => isset($data['email']) && trim($data['email']) !== '' ? trim($data['email']) : null,
+            'phone' => $storedPhone,
+            'email' => null,
             'role' => $data['role'],
             'is_active' => false, // Requires Super Admin approval before sign-in
             'password' => $data['password'],
@@ -88,12 +103,12 @@ class PortalAuthController extends Controller
             'auth.register_requested',
             'User',
             $user->id,
-            "New {$data['role']} account requested: {$user->name} (ID: {$loginId})."
+            "New {$data['role']} account requested: {$user->name} (".($isParent ? $storedPhone : $loginId).').'
         );
 
-        $loginHint = $data['role'] === 'parent'
-            ? "Phone: {$user->phone} (or ID: {$loginId})"
-            : "Login ID: {$loginId}";
+        $loginHint = $isParent
+            ? "Phone: {$storedPhone}"
+            : "ID: {$loginId}";
 
         return redirect()
             ->route('login')
@@ -193,19 +208,10 @@ class PortalAuthController extends Controller
         return back()->with('ok', 'Password updated successfully.');
     }
 
-    private function generateLoginId(string $role): string
+    private function generateParentInternalId(): string
     {
-        $prefix = match ($role) {
-            'student' => now()->format('y'),
-            'parent' => 'P',
-            'teacher' => 'T',
-            'accountant' => 'ACC',
-            'librarian' => 'LIB',
-            default => 'U',
-        };
-
         do {
-            $candidate = $prefix.str_pad((string) random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
+            $candidate = 'P'.str_pad((string) random_int(10000, 99999), 5, '0', STR_PAD_LEFT);
         } while (User::query()->where('login', $candidate)->exists());
 
         return $candidate;
