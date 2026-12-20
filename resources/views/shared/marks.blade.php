@@ -301,20 +301,46 @@
         </div>
         <div>
             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section</label>
-            <select name="section_id" required class="erp-input">
+            <select name="section_id" id="marks-section-select" required class="erp-input">
                 <option value="">Select Section</option>
-                @foreach($sections as $s)<option value="{{ $s->id }}" @selected($selectedSection?->id === $s->id)>{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }} ({{ $s->active_students_count ?? 0 }})</option>@endforeach
+                @foreach($sections as $s)<option value="{{ $s->id }}" data-class-id="{{ $s->school_class_id }}" @selected($selectedSection?->id === $s->id)>{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }} ({{ $s->active_students_count ?? 0 }})</option>@endforeach
             </select>
         </div>
         <div>
             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject</label>
-            <select name="subject_id" required class="erp-input">
+            <select name="subject_id" id="marks-subject-select" required class="erp-input">
                 <option value="">Select Subject</option>
-                @foreach($subjects as $sub)<option value="{{ $sub->id }}" @selected($selectedSubject?->id === $sub->id)>{{ $sub->schoolClass->name }}: {{ $sub->name }}</option>@endforeach
+                @foreach($subjects as $sub)<option value="{{ $sub->id }}" data-class-id="{{ $sub->school_class_id }}" @selected($selectedSubject?->id === $sub->id)>{{ $sub->schoolClass->name }}: {{ $sub->name }}</option>@endforeach
             </select>
         </div>
         <button type="submit" @if(! $isReadOnly) name="popup" value="1" @endif class="erp-btn-primary">{{ $isReadOnly ? 'View Marks' : 'Load Sheet' }}</button>
     </form>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const secEl = document.getElementById('marks-section-select');
+            const subEl = document.getElementById('marks-subject-select');
+            if (!secEl || !subEl) return;
+            const syncSubjects = (autoPick) => {
+                const secOpt = secEl.options[secEl.selectedIndex];
+                const classId = secOpt ? secOpt.getAttribute('data-class-id') : '';
+                let firstMatch = null;
+                let hasValidSelection = false;
+                Array.from(subEl.options).forEach((opt, i) => {
+                    if (i === 0) return;
+                    const optClass = opt.getAttribute('data-class-id');
+                    const show = !classId || optClass === classId;
+                    opt.hidden = !show;
+                    if (show && !firstMatch) firstMatch = opt;
+                    if (show && opt.value === subEl.value) hasValidSelection = true;
+                });
+                if (autoPick && classId && !hasValidSelection) {
+                    subEl.value = firstMatch ? firstMatch.value : '';
+                }
+            };
+            secEl.addEventListener('change', () => syncSubjects(true));
+            syncSubjects(false);
+        });
+    </script>
 
     @if(! $isReadOnly)
         <button type="button" @click="openQuickAdd()" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-sm font-semibold hover:bg-emerald-500 shadow-sm transition inline-flex items-center gap-1.5 shrink-0">
@@ -486,7 +512,7 @@
                             <table class="w-full text-sm">
                                 <thead class="bg-gray-50 text-xs uppercase text-gray-500 border-b border-gray-100 sticky top-0 z-10">
                                     <tr>
-                                        <th class="px-4 py-2.5 text-center w-16">#</th>
+                                        <th class="px-4 py-2.5 text-center w-20">Serial No</th>
                                         <th class="px-4 py-2.5 text-left">Student Name</th>
                                         <th class="px-4 py-2.5 text-left w-32">Student ID</th>
                                         <th class="px-4 py-2.5 text-left w-40">{{ $selectedSubject->name }} Marks</th>
@@ -509,7 +535,7 @@
                                                        max="{{ $selectedSubject->full_marks }}"
                                                        name="marks[{{ $st->id }}]"
                                                        value="{{ $m?->marks_obtained }}"
-                                                       placeholder="0 - {{ $selectedSubject->full_marks }}"
+                                                       placeholder=""
                                                        @disabled($isTeacher && $m?->status === 'approved')
                                                        class="w-32 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm font-semibold tabular-nums disabled:bg-gray-100 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none">
                                             </td>
