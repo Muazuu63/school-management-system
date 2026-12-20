@@ -109,4 +109,44 @@ class BulkClassImportTest extends TestCase
             ->assertSee('Class 7')
             ->assertDontSee('Class 7 – None');
     }
+
+    public function test_teacher_and_admin_can_rename_section_and_superadmin_cannot(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+        $superAdmin = User::query()->where('login', 'superadmin')->firstOrFail();
+        $sec6A = Section::query()->where('name', 'A')->whereHas('schoolClass', fn ($q) => $q->where('name', 'Class 6'))->firstOrFail();
+        $sec6B = Section::query()->where('name', 'B')->whereHas('schoolClass', fn ($q) => $q->where('name', 'Class 6'))->firstOrFail();
+
+        // Teacher can edit assigned section
+        $this->actingAs($teacher)->put("/teacher/sections/{$sec6A->id}", [
+            'class_name' => '6',
+            'section_name' => 'C',
+        ])->assertRedirect();
+        $this->assertEquals('C', $sec6A->fresh()->name);
+
+        // Teacher CANNOT edit unassigned section
+        $this->actingAs($teacher)->put("/teacher/sections/{$sec6B->id}", [
+            'class_name' => '6',
+            'section_name' => 'Z',
+        ])->assertForbidden();
+
+        // Super Admin CANNOT edit or delete sections
+        $this->actingAs($superAdmin)->put("/admin/sections/{$sec6A->id}", [
+            'class_name' => '6',
+            'section_name' => 'D',
+        ])->assertForbidden();
+
+        // Admin cannot delete section that still has students
+        $this->actingAs($admin)->delete("/admin/sections/{$sec6A->id}")
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('sections', ['id' => $sec6A->id]);
+
+        // Admin CAN rename section cleanly
+        $this->actingAs($admin)->put("/admin/sections/{$sec6A->id}", [
+            'class_name' => 'Class 6',
+            'section_name' => 'A',
+        ])->assertRedirect();
+        $this->assertEquals('A', $sec6A->fresh()->name);
+    }
 }

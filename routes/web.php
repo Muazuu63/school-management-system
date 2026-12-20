@@ -13,6 +13,7 @@ use App\Http\Controllers\Shared\AttendanceController;
 use App\Http\Controllers\Shared\ExamMarkController;
 use App\Http\Controllers\Shared\FeeController;
 use App\Http\Controllers\Shared\LibraryController;
+use App\Http\Controllers\Shared\SectionManageController;
 use App\Http\Controllers\Shared\TimetableController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
 use App\Http\Controllers\Teacher\BulkClassImportController;
@@ -85,6 +86,8 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     // Attendance (Read-Only for Super Admin; Admin & Teacher can mark/update) & Timetable
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
     Route::post('/attendance', [AttendanceController::class, 'store'])->middleware('role:admin')->name('attendance.store');
+    Route::put('/sections/{section}', [SectionManageController::class, 'update'])->middleware('role:admin')->name('sections.update');
+    Route::delete('/sections/{section}', [SectionManageController::class, 'destroy'])->middleware('role:admin')->name('sections.destroy');
     Route::get('/timetable', [TimetableController::class, 'admin'])->name('timetable');
     Route::post('/timetable', [TimetableController::class, 'store'])->name('timetable.store');
     Route::delete('/timetable/{timetable}', [TimetableController::class, 'destroy'])->name('timetable.destroy');
@@ -121,6 +124,8 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
 Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')->group(function () {
     Route::get('/', [RoleDashboardController::class, 'teacher'])->name('dashboard');
     Route::post('/classes/bulk-import', [BulkClassImportController::class, 'store'])->name('classes.bulk-import');
+    Route::put('/sections/{section}', [SectionManageController::class, 'update'])->name('sections.update');
+    Route::delete('/sections/{section}', [SectionManageController::class, 'destroy'])->name('sections.destroy');
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
     Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
