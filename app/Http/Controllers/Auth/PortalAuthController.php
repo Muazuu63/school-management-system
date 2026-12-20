@@ -6,7 +6,6 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Services\AuditLogService;
 use App\Services\MathChallengeService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,7 +21,7 @@ class PortalAuthController extends Controller
     {
         return view('auth.login', [
             'portal' => 'staff',
-            'mathQuestion' => $math->generate($request),
+            'mathQuestion' => $math->currentQuestion($request),
         ]);
     }
 
@@ -30,14 +29,7 @@ class PortalAuthController extends Controller
     {
         return view('auth.login', [
             'portal' => 'portal',
-            'mathQuestion' => $math->generate($request),
-        ]);
-    }
-
-    public function refreshMath(Request $request, MathChallengeService $math): JsonResponse
-    {
-        return response()->json([
-            'question' => $math->generate($request),
+            'mathQuestion' => $math->currentQuestion($request),
         ]);
     }
 

@@ -54,11 +54,17 @@ class MathChallengeTest extends TestCase
         $this->assertCount(4, $seenOperators);
     }
 
-    public function test_login_pages_display_math_challenge(): void
+    public function test_login_pages_display_locked_math_challenge_without_refresh_route(): void
     {
-        $this->get('/staff/login')->assertOk()->assertSee('Math Verification');
-        $this->get('/portal/login')->assertOk()->assertSee('Math Verification');
-        $this->getJson('/login/math-challenge')->assertOk()->assertJsonStructure(['question']);
+        $this->get('/staff/login')->assertOk()->assertSee('Math Verification')->assertDontSee('New Question');
+        $first = session(MathChallengeService::SESSION_KEY)['question'];
+
+        // Reloading the login page keeps the same active challenge (no farming)
+        $this->get('/staff/login')->assertOk()->assertSee($first);
+        $this->get('/portal/login')->assertOk()->assertSee($first);
+
+        // Manual refresh endpoint is removed
+        $this->get('/login/math-challenge')->assertNotFound();
     }
 
     public function test_login_rejects_wrong_math_answer_and_clears_challenge(): void
