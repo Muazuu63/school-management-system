@@ -14,6 +14,7 @@ use App\Models\Subject;
 use App\Models\TeacherAssignment;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -311,6 +312,7 @@ class BulkMarksImportController extends Controller
         });
 
         $displayLabel = $sectionName === 'None' ? $className : "{$className} – {$sectionName}";
+        DataBackupService::snapshotSafe('quick_marks_import');
         $targetRoute = $user->hasRole('teacher') ? 'teacher.marks' : 'admin.marks';
         $msg = "Quick-added {$displayLabel} · {$subject->name}: {$savedMarks} mark(s) saved as {$targetStatus}";
         if ($newStudents > 0) {

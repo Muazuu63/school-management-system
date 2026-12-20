@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AcademicController;
 use App\Http\Controllers\Admin\AdmissionController;
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\CertificateController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\NoticeController;
@@ -122,6 +123,12 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     // Reports
     Route::get('/reports/attendance', [ReportsController::class, 'attendanceReport'])->name('reports.attendance');
     Route::get('/reports/academic', [ReportsController::class, 'academicReport'])->name('reports.academic');
+
+    // Data Vault & Backups
+    Route::get('/backups', [BackupController::class, 'index'])->name('backups');
+    Route::post('/backups', [BackupController::class, 'store'])->name('backups.store');
+    Route::get('/backups/{file}/download', [BackupController::class, 'download'])->name('backups.download');
+    Route::post('/backups/restore', [BackupController::class, 'restore'])->name('backups.restore');
 
     // Student Lifecycle, Certificates & Audit
     Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions');

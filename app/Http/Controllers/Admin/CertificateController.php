@@ -7,6 +7,7 @@ use App\Models\Certificate;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -60,6 +61,8 @@ class CertificateController extends Controller
             $certificate->id,
             "Issued {$certificate->typeLabel()} ({$certificateNo}) for student ID {$certificate->student_id}."
         );
+
+        DataBackupService::snapshotSafe('certificate_issued');
 
         return back()->with('ok', "Certificate issued: {$certificateNo}");
     }

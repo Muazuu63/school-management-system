@@ -55,6 +55,7 @@
                     ['label' => 'Users & Roles', 'route' => 'superadmin.users', 'active' => 'superadmin.users', 'icon' => 'users', 'badge' => $pendingUsersCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
                     ['label' => 'Audit Trail', 'route' => 'superadmin.audit-logs', 'active' => 'superadmin.audit-logs', 'icon' => 'shield', 'badge' => 0],
                     ['label' => 'School Settings', 'route' => 'superadmin.settings', 'active' => 'superadmin.settings', 'icon' => 'cog', 'badge' => 0],
+                    ['label' => 'Data Backups', 'route' => 'admin.backups', 'active' => 'admin.backups*', 'icon' => 'inbox', 'badge' => 0],
                 ],
                 'Academics' => [
                     ['label' => 'Admin Dashboard', 'route' => 'admin.dashboard', 'active' => 'admin.dashboard', 'icon' => 'chart', 'badge' => 0],
@@ -113,6 +114,7 @@
                 'Reports' => [
                     ['label' => 'Attendance Report', 'route' => 'admin.reports.attendance', 'active' => 'admin.reports.attendance', 'icon' => 'chart', 'badge' => 0],
                     ['label' => 'Academic Report', 'route' => 'admin.reports.academic', 'active' => 'admin.reports.academic', 'icon' => 'cap', 'badge' => 0],
+                    ['label' => 'Data Backups', 'route' => 'admin.backups', 'active' => 'admin.backups*', 'icon' => 'inbox', 'badge' => 0],
                 ],
             ],
             'teacher' => [

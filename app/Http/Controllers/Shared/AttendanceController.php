@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Section;
 use App\Models\Student;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -125,6 +126,7 @@ class AttendanceController extends Controller
         }
 
         $targetRoute = $user->hasRole('teacher') ? 'teacher.attendance' : 'admin.attendance';
+        DataBackupService::snapshotSafe('attendance_saved');
 
         return redirect()
             ->route($targetRoute, ['section_id' => $section->id, 'date' => $data['date']])

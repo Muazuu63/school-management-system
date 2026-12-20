@@ -14,6 +14,7 @@
 /.zed
 /auth.json
 /node_modules
+/school_data
 /public/build
 /public/fonts-manifest.dev.json
 /public/hot

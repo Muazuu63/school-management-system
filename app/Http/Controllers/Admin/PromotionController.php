@@ -8,6 +8,7 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -126,6 +127,8 @@ class PromotionController extends Controller
 
             return $moved;
         });
+
+        DataBackupService::snapshotSafe('promotion_'.$data['action']);
 
         return back()->with('ok', ucfirst($data['action'])." {$count} student(s) successfully. Enrollment history preserved.");
     }

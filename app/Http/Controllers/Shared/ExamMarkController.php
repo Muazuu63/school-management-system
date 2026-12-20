@@ -13,6 +13,7 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use App\Services\ResultCalculatorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -285,6 +286,7 @@ class ExamMarkController extends Controller
         }
 
         $targetRoute = $request->user()->hasRole('teacher') ? 'teacher.marks' : 'admin.marks';
+        DataBackupService::snapshotSafe('marks_saved');
 
         return redirect()
             ->route($targetRoute, [

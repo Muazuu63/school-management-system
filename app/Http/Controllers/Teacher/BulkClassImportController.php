@@ -10,6 +10,7 @@ use App\Models\Student;
 use App\Models\TeacherAssignment;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -210,6 +211,7 @@ class BulkClassImportController extends Controller
         });
 
         $displayLabel = $sectionName === 'None' ? $className : "{$className} – {$sectionName}";
+        DataBackupService::snapshotSafe('bulk_class_import');
 
         return redirect()
             ->route('teacher.attendance', ['section_id' => $section->id, 'date' => today()->toDateString()])
