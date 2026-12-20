@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\NoticeController;
 use App\Http\Controllers\Admin\StudentController;
 use App\Http\Controllers\Auth\PortalAuthController;
 use App\Http\Controllers\Portal\RoleDashboardController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicSiteController;
 use App\Http\Controllers\Shared\AttendanceController;
 use App\Http\Controllers\Shared\ExamMarkController;
@@ -39,6 +40,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [PortalAuthController::class, 'logout'])->name('logout');
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::get('/account/password', [PortalAuthController::class, 'changePasswordForm'])->name('password.form');
     Route::put('/account/password', [PortalAuthController::class, 'changePassword'])->name('password.update');
     Route::get('/receipts/{payment}', [FeeController::class, 'receipt'])->name('receipts.show');

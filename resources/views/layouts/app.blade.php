@@ -178,6 +178,10 @@
 
             <!-- Sidebar Footer -->
             <div class="p-3 border-t border-gray-200/70 text-xs space-y-1 shrink-0" x-show="!sidebarCollapsed">
+                <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 px-2.5 py-2 rounded-lg {{ request()->routeIs('profile.*') ? 'bg-gray-100 text-amber-600 font-semibold' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900 font-medium' }}">
+                    <svg class="w-4 h-4 {{ request()->routeIs('profile.*') ? 'text-amber-600' : 'text-gray-400' }}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    My Profile
+                </a>
                 <a href="{{ route('home') }}" class="flex items-center gap-2 px-2.5 py-2 rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900 font-medium">
                     <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
                     Public Website
@@ -248,6 +252,7 @@
                                 <div class="font-semibold text-gray-900 truncate">{{ $user->name }}</div>
                                 <div class="text-xs text-amber-600 font-medium">{{ $user->roleEnum()->label() }}</div>
                             </div>
+                            <a href="{{ route('profile.edit') }}" class="block px-3.5 py-2 text-gray-700 hover:bg-gray-50">My Profile</a>
                             <a href="{{ route('password.form') }}" class="block px-3.5 py-2 text-gray-700 hover:bg-gray-50">Change Password</a>
                             <a href="{{ route('home') }}" class="block px-3.5 py-2 text-gray-700 hover:bg-gray-50">Public Website</a>
                             <form action="{{ route('logout') }}" method="POST" class="border-t border-gray-100 mt-1 pt-1">
