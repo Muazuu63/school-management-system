@@ -109,7 +109,11 @@ class ExamMarkController extends Controller
     {
         $teacher = $request->user()->hasRole('teacher') ? $request->user()->employee : null;
         $exams = Exam::query()->orderByDesc('starts_on')->get();
-        $sections = Section::query()->with('schoolClass:id,name')->orderBy('school_class_id')->orderBy('name');
+        $sections = Section::query()
+            ->with('schoolClass:id,name')
+            ->withCount(['students as active_students_count' => fn ($q) => $q->where('status', 'active')])
+            ->orderBy('school_class_id')
+            ->orderBy('name');
         $subjects = Subject::query()->with('schoolClass:id,name')->orderBy('school_class_id')->orderBy('name');
 
         if ($teacher) {
@@ -160,16 +164,35 @@ class ExamMarkController extends Controller
         }
 
         $isReadOnly = $request->user()->hasRole('super_admin');
+        $loadedSections = $sections->get();
+
+        $knownStudents = $isReadOnly
+            ? []
+            : Student::query()
+                ->with(['user:id,name', 'schoolClass:id,name', 'section:id,name'])
+                ->whereIn('section_id', $loadedSections->pluck('id'))
+                ->where('status', 'active')
+                ->orderBy('student_no')
+                ->get()
+                ->map(fn ($st) => [
+                    'student_no' => $st->student_no,
+                    'name' => $st->user?->name ?? '',
+                    'class_name' => $st->schoolClass?->name ?? '',
+                    'section_name' => $st->section?->name ?? '',
+                ])
+                ->values()
+                ->all();
 
         return view('shared.marks', [
             'exams' => $exams,
-            'sections' => $sections->get(),
+            'sections' => $loadedSections,
             'subjects' => $subjects->get(),
             'selectedExam' => $selectedExam,
             'selectedSection' => $selectedSection,
             'selectedSubject' => $selectedSubject,
             'students' => $students,
             'existingMarks' => $existingMarks,
+            'knownStudents' => $knownStudents,
             'isTeacher' => (bool) $teacher,
             'isReadOnly' => $isReadOnly,
             'openPopup' => ! $isReadOnly && $selectedExam && $selectedSection && $selectedSubject && $request->query('popup') === '1',

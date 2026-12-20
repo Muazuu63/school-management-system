@@ -31,6 +31,7 @@
          quickStep: 1,
          classOptions: @js($classOptions),
          subjectOptions: @js($subjectOptions),
+         knownStudents: @js($knownStudents ?? []),
          qExamId: @js((string) $defaultExamId),
          qClassChoice: @js($initClassChoice),
          qCustomClass: @js($initClassChoice === '__custom__' ? $initClassName : ''),
@@ -99,6 +100,47 @@
              this.quickOpen = false;
              this.qError = '';
          },
+         lookupByName(name) {
+             const key = (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+             if (!key) return null;
+             const cls = this.qFormattedClass();
+             const sec = this.qResolvedSection();
+             const exactInTarget = this.knownStudents.find(s =>
+                 s.name.toLowerCase().replace(/\s+/g, ' ') === key &&
+                 (!cls || s.class_name === cls) &&
+                 (!sec || s.section_name === sec)
+             );
+             if (exactInTarget) return exactInTarget;
+             const exactInClass = this.knownStudents.find(s =>
+                 s.name.toLowerCase().replace(/\s+/g, ' ') === key &&
+                 (!cls || s.class_name === cls)
+             );
+             if (exactInClass) return exactInClass;
+             return this.knownStudents.find(s => s.name.toLowerCase().replace(/\s+/g, ' ') === key) || null;
+         },
+         lookupById(studentNo) {
+             const key = (studentNo || '').trim().toLowerCase();
+             if (!key) return null;
+             return this.knownStudents.find(s => s.student_no.toLowerCase() === key) || null;
+         },
+         onRowNameInput(row) {
+             if ((row.student_no || '').trim() === '') {
+                 const m = this.lookupByName(row.name);
+                 if (m) {
+                     row.student_no = m.student_no;
+                     row.matched = true;
+                 }
+             }
+         },
+         onRowIdInput(row) {
+             const m = this.lookupById(row.student_no);
+             if (m) {
+                 row.matched = true;
+                 if (!(row.name || '').trim()) row.name = m.name;
+             } else {
+                 row.matched = false;
+             }
+         },
          qParse() {
              this.qError = '';
              if (!this.qExamId) {
@@ -129,16 +171,19 @@
              }
              const lines = this.qRaw.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
              if (lines.length === 0) {
-                 this.qError = 'Please paste at least one row (e.g. Ayaan Karim-2600001-85).';
+                 this.qError = 'Please paste at least one row (e.g. Ayaan Karim-85 or Ayaan Karim-2600001-85).';
                  return;
              }
              const rows = [];
              const bad = [];
+             let autoMatched = 0;
+             let missingIds = 0;
              lines.forEach((line, idx) => {
                  const parts = line.split(/[\s]*[-–—,|:\t]+[\s]*/).map(p => p.trim()).filter(Boolean);
                  let name = '';
                  let studentNo = '';
                  let marks = '';
+                 let matched = false;
                  if (parts.length >= 3) {
                      const last = parts[parts.length - 1];
                      const secondLast = parts[parts.length - 2];
@@ -146,38 +191,79 @@
                          marks = last;
                          studentNo = secondLast;
                          name = parts.slice(0, -2).join(' - ');
+                         const byId = this.lookupById(studentNo);
+                         if (byId) {
+                             matched = true;
+                             autoMatched++;
+                             if (!name) name = byId.name;
+                         }
                      } else {
                          bad.push('Line ' + (idx + 1));
+                         return;
                      }
                  } else if (parts.length === 2) {
-                     if (/^[A-Za-z0-9]+$/.test(parts[0]) && /\d/.test(parts[0]) && /^\d+(\.\d+)?$/.test(parts[1])) {
-                         studentNo = parts[0];
-                         marks = parts[1];
-                     } else if (/^[A-Za-z0-9]+$/.test(parts[1])) {
-                         name = parts[0];
-                         studentNo = parts[1];
+                     const [p0, p1] = parts;
+                     const p1IsNumber = /^\d+(\.\d+)?$/.test(p1);
+                     const p0IsIdLike = /^[A-Za-z0-9]+$/.test(p0) && /\d/.test(p0);
+                     const p1MatchesKnownId = !!this.lookupById(p1);
+                     const p1Num = p1IsNumber ? parseFloat(p1) : NaN;
+                     const p1LooksLikeMark = p1IsNumber && !p1MatchesKnownId && (p1.includes('.') || (p1.replace(/^0+/, '').length <= 3 && p1Num <= full));
+
+                     if (p0IsIdLike && p1IsNumber) {
+                         // Format: ID-Mark (e.g. 2600001-85)
+                         studentNo = p0;
+                         marks = p1;
+                         const byId = this.lookupById(studentNo);
+                         if (byId) {
+                             name = byId.name;
+                             matched = true;
+                             autoMatched++;
+                         }
+                     } else if (p1LooksLikeMark) {
+                         // Format: Name-Mark (e.g. Imran Hossain-78) -> auto-lookup Student ID!
+                         name = p0;
+                         marks = p1;
+                         const byName = this.lookupByName(name);
+                         if (byName) {
+                             studentNo = byName.student_no;
+                             name = byName.name;
+                             matched = true;
+                             autoMatched++;
+                         } else {
+                             missingIds++;
+                         }
+                     } else if (/^[A-Za-z0-9]+$/.test(p1)) {
+                         // Format: Name-ID (e.g. Ayaan Karim-2600001)
+                         name = p0;
+                         studentNo = p1;
+                         const byId = this.lookupById(studentNo);
+                         if (byId) {
+                             matched = true;
+                             autoMatched++;
+                         }
                      } else {
                          bad.push('Line ' + (idx + 1));
+                         return;
                      }
                  } else {
                      bad.push('Line ' + (idx + 1));
+                     return;
                  }
-                 if (studentNo) {
-                     rows.push({ uid: Date.now() + idx + Math.random(), name, student_no: studentNo, marks });
-                 }
+                 rows.push({ uid: Date.now() + idx + Math.random(), name, student_no: studentNo, marks, matched });
              });
              if (rows.length === 0) {
-                 this.qError = 'Could not parse any valid rows. Example: Ayaan Karim-2600001-85';
+                 this.qError = 'Could not parse any valid rows. Example: Imran Hossain-78 or Ayaan Karim-2600001-85';
                  return;
              }
              this.qRows = rows;
-             if (bad.length > 0) {
-                 this.qError = bad.length + ' line(s) skipped (' + bad.join(', ') + '). Please review below.';
-             }
+             const notes = [];
+             if (bad.length > 0) notes.push(bad.length + ' line(s) skipped (' + bad.join(', ') + ').');
+             if (missingIds > 0) notes.push(missingIds + ' student(s) had no matching Student ID — please enter their ID.');
+             this.qError = notes.join(' ');
              this.quickStep = 2;
          },
          qAddRow() {
-             this.qRows.push({ uid: Date.now() + Math.random(), name: '', student_no: '', marks: '' });
+             this.qRows.push({ uid: Date.now() + Math.random(), name: '', student_no: '', marks: '', matched: false });
          },
          qRemoveRow(index) {
              this.qRows.splice(index, 1);
@@ -189,6 +275,12 @@
                  if (k) counts[k] = (counts[k] || 0) + 1;
              });
              return Object.keys(counts).filter(k => counts[k] > 1);
+         },
+         qMissingIds() {
+             return this.qRows.filter(r => !(r.student_no || '').trim()).length;
+         },
+         qMatchedCount() {
+             return this.qRows.filter(r => r.matched).length;
          },
          qHasOverMax() {
              const full = parseFloat(this.qFullMarks) || 0;
@@ -211,7 +303,7 @@
             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section</label>
             <select name="section_id" required class="erp-input">
                 <option value="">Select Section</option>
-                @foreach($sections as $s)<option value="{{ $s->id }}" @selected($selectedSection?->id === $s->id)>{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>@endforeach
+                @foreach($sections as $s)<option value="{{ $s->id }}" @selected($selectedSection?->id === $s->id)>{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }} ({{ $s->active_students_count ?? 0 }})</option>@endforeach
             </select>
         </div>
         <div>
@@ -549,9 +641,9 @@
 
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Paste Raw Data (One student per line) *</label>
-                    <textarea x-model="qRaw" rows="7" class="erp-input font-mono text-xs leading-relaxed" placeholder="Ayaan Karim-2600001-85&#10;Nusrat Jahan-2600002-92&#10;Tariqul Islam, 2600003, 74&#10;2600006-68"></textarea>
+                    <textarea x-model="qRaw" rows="7" class="erp-input font-mono text-xs leading-relaxed" placeholder="Imran Hossain-78&#10;Sadman Sakib-85&#10;Ayaan Karim-2600001-92&#10;2600006-68"></textarea>
                     <p class="text-[11px] text-gray-500 mt-1">
-                        Supported formats: <code>Name-ID-Mark</code>, <code>Name, ID, Mark</code>, <code>Name | ID | Mark</code>, <code>ID-Mark</code>, Excel tab-copy, or <code>Name-ID</code> (mark blank). Blank lines are ignored.
+                        Supported: <code>Name-Mark</code> (auto-fills Student ID!), <code>Name-ID-Mark</code>, <code>ID-Mark</code>, <code>Name, Mark</code>, Excel tab-copy, or <code>Name-ID</code>. Blank lines are ignored.
                     </p>
                 </div>
 
@@ -578,6 +670,9 @@
                         <strong class="text-gray-900" x-text="qPreviewLabel()"></strong>
                         · <strong class="text-amber-800" x-text="qResolvedSubject()"></strong>
                         <span class="text-gray-500">(Full: <span x-text="qFullMarks"></span> · Pass: <span x-text="qPassMarks"></span>)</span>
+                        <span class="ml-2 px-2 py-0.5 rounded-md font-semibold"
+                              :class="qMissingIds() === 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'"
+                              x-text="'IDs matched: ' + qMatchedCount() + '/' + qRows.length"></span>
                     </div>
                     <button type="button" @click="qAddRow()" class="font-semibold text-emerald-700 hover:underline">+ Add Row</button>
                 </div>
@@ -603,13 +698,13 @@
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             <template x-for="(row, index) in qRows" :key="row.uid">
-                                <tr :class="qDuplicateIds().includes((row.student_no || '').trim().toLowerCase()) || (row.marks !== '' && parseFloat(row.marks) > parseFloat(qFullMarks)) ? 'bg-rose-50/70' : ''">
+                                <tr :class="qDuplicateIds().includes((row.student_no || '').trim().toLowerCase()) || !(row.student_no || '').trim() || (row.marks !== '' && parseFloat(row.marks) > parseFloat(qFullMarks)) ? 'bg-rose-50/60' : ''">
                                     <td class="px-2 py-2 text-center text-xs font-bold text-gray-500" x-text="index + 1"></td>
                                     <td class="px-2 py-2">
-                                        <input type="text" :name="'rows[' + index + '][name]'" x-model="row.name" placeholder="Name (required for new ID)" class="erp-input text-xs py-1.5">
+                                        <input type="text" :name="'rows[' + index + '][name]'" x-model="row.name" @input="onRowNameInput(row)" placeholder="Name (required for new ID)" class="erp-input text-xs py-1.5">
                                     </td>
                                     <td class="px-2 py-2">
-                                        <input type="text" :name="'rows[' + index + '][student_no]'" x-model="row.student_no" required placeholder="2600001" class="erp-input font-mono text-xs py-1.5">
+                                        <input type="text" :name="'rows[' + index + '][student_no]'" x-model="row.student_no" @input="onRowIdInput(row)" required placeholder="Auto / enter ID" class="erp-input font-mono text-xs py-1.5" :class="row.matched ? 'border-emerald-300 bg-emerald-50/30' : ''">
                                     </td>
                                     <td class="px-2 py-2">
                                         <input type="number" step="0.01" min="0" :max="qFullMarks" :name="'rows[' + index + '][marks]'" x-model="row.marks" placeholder="0" class="erp-input text-xs font-semibold py-1.5">
@@ -627,10 +722,10 @@
                     <button type="button" @click="quickStep = 1; qError = ''" class="erp-btn-secondary text-xs">← Back</button>
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="text-xs text-gray-500 mr-1">Rows: <strong class="text-gray-800" x-text="qRows.length"></strong></span>
-                        <button type="submit" name="submit_action" value="draft" :disabled="qDuplicateIds().length > 0 || qHasOverMax() || qRows.length === 0" class="erp-btn-secondary text-xs disabled:opacity-50">Save Draft</button>
-                        <button type="submit" name="submit_action" value="submitted" :disabled="qDuplicateIds().length > 0 || qHasOverMax() || qRows.length === 0" class="rounded-lg bg-amber-500 px-3.5 py-2 text-white text-xs font-semibold hover:bg-amber-400 shadow-sm disabled:opacity-50">Submit for Approval</button>
+                        <button type="submit" name="submit_action" value="draft" :disabled="qDuplicateIds().length > 0 || qMissingIds() > 0 || qHasOverMax() || qRows.length === 0" class="erp-btn-secondary text-xs disabled:opacity-50">Save Draft</button>
+                        <button type="submit" name="submit_action" value="submitted" :disabled="qDuplicateIds().length > 0 || qMissingIds() > 0 || qHasOverMax() || qRows.length === 0" class="rounded-lg bg-amber-500 px-3.5 py-2 text-white text-xs font-semibold hover:bg-amber-400 shadow-sm disabled:opacity-50">Submit for Approval</button>
                         @if(! $isTeacher)
-                            <button type="submit" name="submit_action" value="approved" :disabled="qDuplicateIds().length > 0 || qHasOverMax() || qRows.length === 0" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm disabled:opacity-50">Save &amp; Approve</button>
+                            <button type="submit" name="submit_action" value="approved" :disabled="qDuplicateIds().length > 0 || qMissingIds() > 0 || qHasOverMax() || qRows.length === 0" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm disabled:opacity-50">Save &amp; Approve</button>
                         @endif
                     </div>
                 </div>
