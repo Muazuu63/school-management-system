@@ -18,6 +18,7 @@
     </div>
     <div class="erp-stat gap-2">
         <a href="{{ route('teacher.attendance') }}" class="erp-btn-primary text-xs w-full">Mark Attendance</a>
+        <a href="{{ route('teacher.attendance', ['import' => 1]) }}" class="erp-btn-secondary text-xs w-full">+ Import Class &amp; Students</a>
         <a href="{{ route('teacher.marks') }}" class="erp-btn-secondary text-xs w-full">Enter Marks</a>
     </div>
 </div>

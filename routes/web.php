@@ -15,6 +15,7 @@ use App\Http\Controllers\Shared\FeeController;
 use App\Http\Controllers\Shared\LibraryController;
 use App\Http\Controllers\Shared\TimetableController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
+use App\Http\Controllers\Teacher\BulkClassImportController;
 use Illuminate\Support\Facades\Route;
 
 // ==================== PUBLIC SCHOOL WEBSITE ====================
@@ -119,6 +120,7 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
 // ==================== TEACHER PORTAL ====================
 Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')->group(function () {
     Route::get('/', [RoleDashboardController::class, 'teacher'])->name('dashboard');
+    Route::post('/classes/bulk-import', [BulkClassImportController::class, 'store'])->name('classes.bulk-import');
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
     Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');

@@ -8,227 +8,421 @@
     $storeRoute = $isTeacher ? 'teacher.attendance.store' : 'admin.attendance.store';
 @endphp
 
-<div class="erp-card p-5">
-    <form action="{{ route($baseRoute) }}" method="GET" class="flex flex-wrap gap-3 items-end">
-        <div>
-            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section</label>
-            <select name="section_id" required class="erp-input min-w-[200px]">
-                <option value="">Select section</option>
-                @foreach($sections as $sec)
-                    <option value="{{ $sec->id }}" @selected($selectedSection?->id === $sec->id)>{{ $sec->schoolClass->name }} – {{ $sec->name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div>
-            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Date</label>
-            <input type="date" name="date" value="{{ $date }}" max="{{ today()->toDateString() }}" class="erp-input">
-        </div>
-        <button class="erp-btn-primary">View Attendance</button>
-    </form>
-</div>
-
-@if($selectedSection)
-    @php
-        $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0, 'unmarked' => 0];
-        $initialStatuses = [];
-        $hasMarkedRecords = false;
-
-        foreach ($students as $st) {
-            $status = $existing[$st->id] ?? null;
-            if ($status && isset($counts[$status])) {
-                $counts[$status]++;
-                $initialStatuses[$st->id] = $status;
-                $hasMarkedRecords = true;
-            } else {
-                $counts['unmarked']++;
-                $initialStatuses[$st->id] = 'present';
-            }
-        }
-    @endphp
-
-    <div class="space-y-4"
-         x-data="{
-             editing: false,
-             statuses: @js($initialStatuses),
-             original: @js($initialStatuses),
-             bulk: '',
-             startEdit() {
-                 this.statuses = { ...this.original };
-                 this.syncBulk();
-                 this.editing = true;
-             },
-             cancelEdit() {
-                 this.statuses = { ...this.original };
-                 this.editing = false;
-             },
-             setAll(val) {
-                 this.bulk = val;
-                 Object.keys(this.statuses).forEach(id => this.statuses[id] = val);
-             },
-             syncBulk() {
-                 const vals = Object.values(this.statuses);
-                 if (vals.length === 0) { this.bulk = ''; return; }
-                 if (vals.every(v => v === 'present')) { this.bulk = 'present'; }
-                 else if (vals.every(v => v === 'absent')) { this.bulk = 'absent'; }
-                 else { this.bulk = ''; }
-             },
-             countOf(type) {
-                 return Object.values(this.statuses).filter(v => v === type).length;
+<div class="space-y-5"
+     @if($isTeacher)
+     x-data="{
+         importOpen: @js(request()->boolean('import')),
+         importStep: 1,
+         className: '',
+         sectionName: 'A',
+         rawText: '',
+         parsed: [],
+         parseError: '',
+         openImport() {
+             this.parseError = '';
+             this.importStep = 1;
+             this.importOpen = true;
+         },
+         closeImport() {
+             this.importOpen = false;
+             this.parseError = '';
+         },
+         parseRaw() {
+             this.parseError = '';
+             if (!this.className.trim()) {
+                 this.parseError = 'Please enter a Class Name (e.g. Class 9).';
+                 return;
              }
-         }">
+             if (!this.sectionName.trim()) {
+                 this.parseError = 'Please enter a Section Name (e.g. A).';
+                 return;
+             }
+             const lines = this.rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+             if (lines.length === 0) {
+                 this.parseError = 'Please paste at least one student line (e.g. Ayaan Karim-2600001).';
+                 return;
+             }
+             const rows = [];
+             const bad = [];
+             lines.forEach((line, idx) => {
+                 let name = '';
+                 let studentNo = '';
+                 const match = line.match(/^(.*?)[\s]*[-–—,|:\t]+[\s]*([A-Za-z0-9]+)$/);
+                 if (match) {
+                     name = match[1].trim();
+                     studentNo = match[2].trim();
+                 } else {
+                     bad.push(`Line ${idx + 1}: &quot;${line}&quot;`);
+                 }
+                 if (name && studentNo) {
+                     rows.push({ uid: Date.now() + idx + Math.random(), name, student_no: studentNo });
+                 } else if (match) {
+                     bad.push(`Line ${idx + 1}: &quot;${line}&quot;`);
+                 }
+             });
+             if (rows.length === 0) {
+                 this.parseError = 'Could not parse any valid Name-ID lines. Format example: Ayaan Karim-2600001';
+                 return;
+             }
+             this.parsed = rows;
+             if (bad.length > 0) {
+                 this.parseError = bad.length + ' line(s) were skipped. Please review below or go back to fix.';
+             }
+             this.importStep = 2;
+         },
+         addRow() {
+             this.parsed.push({ uid: Date.now() + Math.random(), name: '', student_no: '' });
+         },
+         removeRow(index) {
+             this.parsed.splice(index, 1);
+         },
+         duplicateIds() {
+             const counts = {};
+             this.parsed.forEach(r => {
+                 const k = (r.student_no || '').trim().toLowerCase();
+                 if (k) counts[k] = (counts[k] || 0) + 1;
+             });
+             return Object.keys(counts).filter(k => counts[k] > 1);
+         }
+     }"
+     @endif
+>
 
-        <!-- Summary Cards (always shown first) -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div class="erp-stat py-3"><div class="text-xs text-gray-500">Present</div><div class="text-2xl font-bold text-emerald-700 tabular-nums">{{ $counts['present'] }}</div></div>
-            <div class="erp-stat py-3"><div class="text-xs text-gray-500">Absent</div><div class="text-2xl font-bold text-rose-600 tabular-nums">{{ $counts['absent'] }}</div></div>
-            <div class="erp-stat py-3"><div class="text-xs text-gray-500">Late</div><div class="text-2xl font-bold text-amber-600 tabular-nums">{{ $counts['late'] }}</div></div>
-            <div class="erp-stat py-3"><div class="text-xs text-gray-500">Leave</div><div class="text-2xl font-bold text-gray-700 tabular-nums">{{ $counts['leave'] }}</div></div>
-            <div class="erp-stat py-3"><div class="text-xs text-gray-500">Not Marked</div><div class="text-2xl font-bold text-gray-400 tabular-nums">{{ $counts['unmarked'] }}</div></div>
-        </div>
+    <div class="erp-card p-5 flex flex-wrap justify-between items-end gap-3">
+        <form action="{{ route($baseRoute) }}" method="GET" class="flex flex-wrap gap-3 items-end">
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section</label>
+                <select name="section_id" required class="erp-input min-w-[200px]">
+                    <option value="">Select section</option>
+                    @foreach($sections as $sec)
+                        <option value="{{ $sec->id }}" @selected($selectedSection?->id === $sec->id)>{{ $sec->schoolClass->name }} – {{ $sec->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Date</label>
+                <input type="date" name="date" value="{{ $date }}" max="{{ today()->toDateString() }}" class="erp-input">
+            </div>
+            <button class="erp-btn-primary">View Attendance</button>
+        </form>
 
-        <!-- VIEW MODE (Default for Super Admin, Admin & Teacher) -->
-        <div x-show="!editing" class="erp-table-wrap">
-            <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
-                <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}</div>
-                @if($isReadOnly)
-                    <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
-                @elseif($students->isNotEmpty())
-                    <button type="button" @click="startEdit()" class="erp-btn-primary text-xs">
-                        {{ $hasMarkedRecords ? 'Edit Attendance' : 'Take Attendance' }}
-                    </button>
-                @endif
+        @if($isTeacher)
+            <button type="button" @click="openImport()" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-sm font-semibold hover:bg-emerald-500 shadow-sm transition inline-flex items-center gap-1.5">
+                <span>+ Create Class &amp; Import Students</span>
+            </button>
+        @endif
+    </div>
+
+    @if($selectedSection)
+        @php
+            $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0, 'unmarked' => 0];
+            $initialStatuses = [];
+            $hasMarkedRecords = false;
+
+            foreach ($students as $st) {
+                $status = $existing[$st->id] ?? null;
+                if ($status && isset($counts[$status])) {
+                    $counts[$status]++;
+                    $initialStatuses[$st->id] = $status;
+                    $hasMarkedRecords = true;
+                } else {
+                    $counts['unmarked']++;
+                    $initialStatuses[$st->id] = 'present';
+                }
+            }
+        @endphp
+
+        <div class="space-y-4"
+             x-data="{
+                 editing: false,
+                 statuses: @js($initialStatuses),
+                 original: @js($initialStatuses),
+                 bulk: '',
+                 startEdit() {
+                     this.statuses = { ...this.original };
+                     this.syncBulk();
+                     this.editing = true;
+                 },
+                 cancelEdit() {
+                     this.statuses = { ...this.original };
+                     this.editing = false;
+                 },
+                 setAll(val) {
+                     this.bulk = val;
+                     Object.keys(this.statuses).forEach(id => this.statuses[id] = val);
+                 },
+                 syncBulk() {
+                     const vals = Object.values(this.statuses);
+                     if (vals.length === 0) { this.bulk = ''; return; }
+                     if (vals.every(v => v === 'present')) { this.bulk = 'present'; }
+                     else if (vals.every(v => v === 'absent')) { this.bulk = 'absent'; }
+                     else { this.bulk = ''; }
+                 },
+                 countOf(type) {
+                     return Object.values(this.statuses).filter(v => v === type).length;
+                 }
+             }">
+
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div class="erp-stat py-3"><div class="text-xs text-gray-500">Present</div><div class="text-2xl font-bold text-emerald-700 tabular-nums">{{ $counts['present'] }}</div></div>
+                <div class="erp-stat py-3"><div class="text-xs text-gray-500">Absent</div><div class="text-2xl font-bold text-rose-600 tabular-nums">{{ $counts['absent'] }}</div></div>
+                <div class="erp-stat py-3"><div class="text-xs text-gray-500">Late</div><div class="text-2xl font-bold text-amber-600 tabular-nums">{{ $counts['late'] }}</div></div>
+                <div class="erp-stat py-3"><div class="text-xs text-gray-500">Leave</div><div class="text-2xl font-bold text-gray-700 tabular-nums">{{ $counts['leave'] }}</div></div>
+                <div class="erp-stat py-3"><div class="text-xs text-gray-500">Not Marked</div><div class="text-2xl font-bold text-gray-400 tabular-nums">{{ $counts['unmarked'] }}</div></div>
             </div>
 
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-gray-50/80 text-xs uppercase text-gray-500 border-b border-gray-100">
-                        <tr>
-                            <th class="text-center px-4 py-2.5 w-16">Roll</th>
-                            <th class="text-left px-4 py-2.5">Student</th>
-                            <th class="text-center px-4 py-2.5">Status</th>
-                            <th class="text-left px-4 py-2.5">Marked By</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100">
-                        @forelse($students as $st)
-                            @php
-                                $rec = $records->get($st->id);
-                            @endphp
-                            <tr class="hover:bg-gray-50/60">
-                                <td class="px-4 py-3 text-center font-bold text-gray-700">{{ $st->roll }}</td>
-                                <td class="px-4 py-3">
-                                    <div class="font-medium text-gray-900">{{ $st->user->name }}</div>
-                                    <div class="text-xs text-gray-400">{{ $st->student_no }}</div>
-                                </td>
-                                <td class="px-4 py-3 text-center">
-                                    @if($rec)
-                                        <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold {{ match($rec->status){
-                                            'present' => 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-                                            'absent' => 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
-                                            'late' => 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
-                                            default => 'bg-gray-100 text-gray-700 ring-1 ring-gray-200',
-                                        } }}">{{ ucfirst($rec->status) }}</span>
-                                    @else
-                                        <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-gray-50 text-gray-400 ring-1 ring-gray-200">Not marked</span>
-                                    @endif
-                                </td>
-                                <td class="px-4 py-3 text-xs text-gray-500">
-                                    {{ $rec?->marker?->name ?? '—' }}
-                                </td>
+            <!-- VIEW MODE -->
+            <div x-show="!editing" class="erp-table-wrap">
+                <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
+                    <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}</div>
+                    @if($isReadOnly)
+                        <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
+                    @elseif($students->isNotEmpty())
+                        <button type="button" @click="startEdit()" class="erp-btn-primary text-xs">
+                            {{ $hasMarkedRecords ? 'Edit Attendance' : 'Take Attendance' }}
+                        </button>
+                    @endif
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-50/80 text-xs uppercase text-gray-500 border-b border-gray-100">
+                            <tr>
+                                <th class="text-center px-4 py-2.5 w-24">Serial No</th>
+                                <th class="text-left px-4 py-2.5">Student</th>
+                                <th class="text-left px-4 py-2.5">Student ID</th>
+                                <th class="text-center px-4 py-2.5">Status</th>
+                                <th class="text-left px-4 py-2.5">Marked By</th>
                             </tr>
-                        @empty
-                            <tr><td colspan="4" class="px-4 py-8 text-center text-gray-400">No active students in this section.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            @forelse($students as $st)
+                                @php
+                                    $rec = $records->get($st->id);
+                                @endphp
+                                <tr class="hover:bg-gray-50/60">
+                                    <td class="px-4 py-3 text-center font-bold text-gray-700 tabular-nums">{{ $loop->iteration }}</td>
+                                    <td class="px-4 py-3 font-medium text-gray-900">{{ $st->user->name }}</td>
+                                    <td class="px-4 py-3 font-mono text-xs font-semibold text-gray-600">{{ $st->student_no }}</td>
+                                    <td class="px-4 py-3 text-center">
+                                        @if($rec)
+                                            <span class="px-2.5 py-0.5 rounded-md text-xs font-semibold {{ match($rec->status){
+                                                'present' => 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
+                                                'absent' => 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
+                                                'late' => 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
+                                                default => 'bg-gray-100 text-gray-700 ring-1 ring-gray-200',
+                                            } }}">{{ ucfirst($rec->status) }}</span>
+                                        @else
+                                            <span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-gray-50 text-gray-400 ring-1 ring-gray-200">Not marked</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3 text-xs text-gray-500">
+                                        {{ $rec?->marker?->name ?? '—' }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="px-4 py-8 text-center text-gray-400">No active students in this section.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
-        </div>
 
-        <!-- Editable panel for Admin and Teacher -->
-        @if(! $isReadOnly)
-            <div x-show="editing" x-cloak class="erp-table-wrap">
-                <form action="{{ route($storeRoute) }}" method="POST">
-                    @csrf
-                    <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">
-                    <input type="hidden" name="date" value="{{ $date }}">
+            <!-- Editable panel for Admin and Teacher -->
+            @if(! $isReadOnly)
+                <div x-show="editing" x-cloak class="erp-table-wrap">
+                    <form action="{{ route($storeRoute) }}" method="POST">
+                        @csrf
+                        <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">
+                        <input type="hidden" name="date" value="{{ $date }}">
 
-                    <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
-                        <div class="font-bold text-gray-900 text-sm">
-                            Editing: {{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}
+                        <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
+                            <div class="font-bold text-gray-900 text-sm">
+                                Editing: {{ $selectedSection->schoolClass->name }} – {{ $selectedSection->name }} · {{ $date }}
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="cancelEdit()" class="erp-btn-secondary text-xs">Cancel</button>
+                                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm transition">Save Attendance</button>
+                            </div>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <button type="button" @click="cancelEdit()" class="erp-btn-secondary text-xs">Cancel</button>
-                            <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm transition">Save Attendance</button>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-50/80 text-xs uppercase text-gray-500 border-b border-gray-100">
+                                    <tr>
+                                        <th class="text-center px-4 py-2.5 w-24">Serial No</th>
+                                        <th class="text-left px-4 py-2.5">Student</th>
+                                        <th class="text-left px-4 py-2.5">Student ID</th>
+                                        <th class="text-left px-4 py-2.5">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @if($students->isNotEmpty())
+                                        <tr class="bg-amber-50/60 border-b border-amber-200/70">
+                                            <td class="px-4 py-2.5 text-center text-xs font-bold text-amber-700">ALL</td>
+                                            <td class="px-4 py-2.5 text-xs font-semibold text-gray-600" colspan="2">
+                                                Quick Mark All
+                                                <span class="ml-2 font-normal text-gray-500 hidden sm:inline">
+                                                    (P: <strong class="text-emerald-700" x-text="countOf('present')"></strong> ·
+                                                     A: <strong class="text-rose-600" x-text="countOf('absent')"></strong> ·
+                                                     L: <strong class="text-amber-600" x-text="countOf('late')"></strong> ·
+                                                     Lv: <strong class="text-gray-700" x-text="countOf('leave')"></strong>)
+                                                </span>
+                                            </td>
+                                            <td class="px-4 py-2.5">
+                                                <div class="flex flex-wrap gap-4 text-xs font-bold">
+                                                    <label class="flex items-center gap-1.5 cursor-pointer text-emerald-700">
+                                                        <input type="radio" name="_bulk_attendance" value="present" :checked="bulk === 'present'" @change="setAll('present')" class="accent-emerald-600">
+                                                        <span>All Present</span>
+                                                    </label>
+                                                    <label class="flex items-center gap-1.5 cursor-pointer text-rose-600">
+                                                        <input type="radio" name="_bulk_attendance" value="absent" :checked="bulk === 'absent'" @change="setAll('absent')" class="accent-rose-600">
+                                                        <span>All Absent</span>
+                                                    </label>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endif
+
+                                    @foreach($students as $st)
+                                        <tr class="hover:bg-gray-50/60">
+                                            <td class="px-4 py-3 text-center font-bold text-gray-700 tabular-nums">{{ $loop->iteration }}</td>
+                                            <td class="px-4 py-3 font-medium text-gray-900">{{ $st->user->name }}</td>
+                                            <td class="px-4 py-3 font-mono text-xs font-semibold text-gray-600">{{ $st->student_no }}</td>
+                                            <td class="px-4 py-3">
+                                                <div class="flex flex-wrap gap-3 text-xs font-semibold">
+                                                    @foreach(['present' => 'Present', 'absent' => 'Absent', 'late' => 'Late', 'leave' => 'Leave'] as $val => $lbl)
+                                                        <label class="flex items-center gap-1.5 cursor-pointer">
+                                                            <input type="radio"
+                                                                   name="status[{{ $st->id }}]"
+                                                                   value="{{ $val }}"
+                                                                   x-model="statuses[{{ $st->id }}]"
+                                                                   @change="syncBulk()"
+                                                                   class="{{ match($val){ 'present' => 'accent-emerald-600', 'absent' => 'accent-rose-600', 'late' => 'accent-amber-500', default => 'accent-gray-600' } }}">
+                                                            <span class="{{ match($val){ 'present' => 'text-emerald-700', 'absent' => 'text-rose-600', 'late' => 'text-amber-600', default => 'text-gray-600' } }}">{{ $lbl }}</span>
+                                                        </label>
+                                                    @endforeach
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </form>
+                </div>
+            @endif
+        </div>
+    @endif
+
+    <!-- Teacher 2-Step Bulk Class & Student Import Modal -->
+    @if($isTeacher)
+        <div x-show="importOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="closeImport()">
+            <div @click.outside="closeImport()" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+                <!-- Modal Header -->
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-600" x-text="importStep === 1 ? 'Step 1 of 2 · Raw Roster Input' : 'Step 2 of 2 · Review & Edit Before Saving'"></div>
+                        <h2 class="text-base font-bold text-gray-900 mt-0.5">
+                            <span x-show="importStep === 1">Create Class &amp; Import Students</span>
+                            <span x-show="importStep === 2" x-cloak>Confirm Parsed Students</span>
+                        </h2>
+                    </div>
+                    <button type="button" @click="closeImport()" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 hover:text-gray-700 text-lg leading-none" aria-label="Close">×</button>
+                </div>
+
+                <!-- Step 1: Class Name + Raw Student Lines -->
+                <div x-show="importStep === 1" class="p-6 space-y-4 overflow-y-auto">
+                    <div x-show="parseError" x-cloak class="rounded-lg bg-rose-50 ring-1 ring-rose-200 text-rose-700 px-3.5 py-2.5 text-xs font-medium" x-text="parseError"></div>
+
+                    <div class="grid sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class Name *</label>
+                            <input type="text" x-model="className" placeholder="e.g. Class 9" class="erp-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section *</label>
+                            <input type="text" x-model="sectionName" placeholder="e.g. A" class="erp-input">
                         </div>
                     </div>
 
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead class="bg-gray-50/80 text-xs uppercase text-gray-500 border-b border-gray-100">
-                                <tr>
-                                    <th class="text-center px-4 py-2.5 w-16">Roll</th>
-                                    <th class="text-left px-4 py-2.5">Student</th>
-                                    <th class="text-left px-4 py-2.5">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100">
-                                @if($students->isNotEmpty())
-                                    <tr class="bg-amber-50/60 border-b border-amber-200/70">
-                                        <td class="px-4 py-2.5 text-center text-xs font-bold text-amber-700">ALL</td>
-                                        <td class="px-4 py-2.5 text-xs font-semibold text-gray-600">
-                                            Quick Mark All
-                                            <span class="ml-2 font-normal text-gray-500 hidden sm:inline">
-                                                (P: <strong class="text-emerald-700" x-text="countOf('present')"></strong> ·
-                                                 A: <strong class="text-rose-600" x-text="countOf('absent')"></strong> ·
-                                                 L: <strong class="text-amber-600" x-text="countOf('late')"></strong> ·
-                                                 Lv: <strong class="text-gray-700" x-text="countOf('leave')"></strong>)
-                                            </span>
-                                        </td>
-                                        <td class="px-4 py-2.5">
-                                            <div class="flex flex-wrap gap-4 text-xs font-bold">
-                                                <label class="flex items-center gap-1.5 cursor-pointer text-emerald-700">
-                                                    <input type="radio" name="_bulk_attendance" value="present" :checked="bulk === 'present'" @change="setAll('present')" class="accent-emerald-600">
-                                                    <span>All Present</span>
-                                                </label>
-                                                <label class="flex items-center gap-1.5 cursor-pointer text-rose-600">
-                                                    <input type="radio" name="_bulk_attendance" value="absent" :checked="bulk === 'absent'" @change="setAll('absent')" class="accent-rose-600">
-                                                    <span>All Absent</span>
-                                                </label>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endif
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Paste Students List (Name-ID per line) *</label>
+                        <textarea x-model="rawText" rows="8" class="erp-input font-mono text-xs"
+                                  placeholder="Ayaan Karim-2600001&#10;&#10;Nusrat Jahan-2600002&#10;&#10;Tariqul Islam-2600003&#10;&#10;Tanvir Ahmed-2600006"></textarea>
+                        <p class="text-[11px] text-gray-500 mt-1.5">
+                            Blank lines are ignored automatically. Supports <code>Name-ID</code>, <code>Name, ID</code>, or <code>Name|ID</code>.
+                        </p>
+                    </div>
 
-                                @foreach($students as $st)
-                                    <tr class="hover:bg-gray-50/60">
-                                        <td class="px-4 py-3 text-center font-bold text-gray-700">{{ $st->roll }}</td>
-                                        <td class="px-4 py-3">
-                                            <div class="font-medium text-gray-900">{{ $st->user->name }}</div>
-                                            <div class="text-xs text-gray-400">{{ $st->student_no }}</div>
-                                        </td>
-                                        <td class="px-4 py-3">
-                                            <div class="flex flex-wrap gap-3 text-xs font-semibold">
-                                                @foreach(['present' => 'Present', 'absent' => 'Absent', 'late' => 'Late', 'leave' => 'Leave'] as $val => $lbl)
-                                                    <label class="flex items-center gap-1.5 cursor-pointer">
-                                                        <input type="radio"
-                                                               name="status[{{ $st->id }}]"
-                                                               value="{{ $val }}"
-                                                               x-model="statuses[{{ $st->id }}]"
-                                                               @change="syncBulk()"
-                                                               class="{{ match($val){ 'present' => 'accent-emerald-600', 'absent' => 'accent-rose-600', 'late' => 'accent-amber-500', default => 'accent-gray-600' } }}">
-                                                        <span class="{{ match($val){ 'present' => 'text-emerald-700', 'absent' => 'text-rose-600', 'late' => 'text-amber-600', default => 'text-gray-600' } }}">{{ $lbl }}</span>
-                                                    </label>
-                                                @endforeach
-                                            </div>
-                                        </td>
+                    <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                        <button type="button" @click="closeImport()" class="erp-btn-secondary text-xs">Cancel</button>
+                        <button type="button" @click="parseRaw()" class="erp-btn-primary text-xs">Parse &amp; Preview →</button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Editable Preview & Final Save -->
+                <form x-show="importStep === 2" x-cloak action="{{ route('teacher.classes.bulk-import') }}" method="POST" class="flex flex-col flex-1 min-h-0">
+                    @csrf
+                    <input type="hidden" name="class_name" :value="className">
+                    <input type="hidden" name="section_name" :value="sectionName">
+
+                    <div class="p-6 space-y-3 overflow-y-auto flex-1">
+                        <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50/70 ring-1 ring-amber-200 rounded-lg px-3.5 py-2.5 text-xs">
+                            <span>
+                                Importing <strong class="text-gray-900" x-text="parsed.length"></strong> student(s) into
+                                <strong class="text-amber-800" x-text="className + ' – ' + sectionName"></strong>
+                            </span>
+                            <button type="button" @click="addRow()" class="font-semibold text-emerald-700 hover:underline">+ Add Row</button>
+                        </div>
+
+                        <div x-show="parseError" x-cloak class="rounded-lg bg-amber-50 ring-1 ring-amber-300 text-amber-800 px-3.5 py-2 text-xs" x-text="parseError"></div>
+
+                        <div x-show="duplicateIds().length > 0" x-cloak class="rounded-lg bg-rose-50 ring-1 ring-rose-200 text-rose-700 px-3.5 py-2 text-xs font-medium">
+                            Duplicate Student ID(s) found: <span class="font-mono" x-text="duplicateIds().join(', ')"></span> — please fix before saving.
+                        </div>
+
+                        <div class="border border-gray-200 rounded-xl overflow-hidden">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-50 text-xs uppercase text-gray-500 border-b border-gray-200">
+                                    <tr>
+                                        <th class="px-3 py-2 text-center w-16">Serial</th>
+                                        <th class="px-3 py-2 text-left">Student Name</th>
+                                        <th class="px-3 py-2 text-left w-40">Student ID</th>
+                                        <th class="px-3 py-2 w-10"></th>
                                     </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    <template x-for="(row, idx) in parsed" :key="row.uid">
+                                        <tr>
+                                            <td class="px-3 py-2 text-center font-bold text-gray-600 tabular-nums" x-text="idx + 1"></td>
+                                            <td class="px-3 py-2">
+                                                <input type="text" :name="'students[' + idx + '][name]'" x-model="row.name" required class="erp-input py-1.5 text-xs">
+                                            </td>
+                                            <td class="px-3 py-2">
+                                                <input type="text" :name="'students[' + idx + '][student_no]'" x-model="row.student_no" required class="erp-input py-1.5 text-xs font-mono">
+                                            </td>
+                                            <td class="px-3 py-2 text-center">
+                                                <button type="button" @click="removeRow(idx)" class="text-rose-500 hover:text-rose-700 font-bold text-sm" title="Remove row">×</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 border-t border-gray-100 bg-gray-50/70 flex justify-between items-center gap-2 shrink-0">
+                        <button type="button" @click="importStep = 1; parseError = ''" class="erp-btn-secondary text-xs">← Back</button>
+                        <button type="submit" :disabled="parsed.length === 0 || duplicateIds().length > 0"
+                                class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            Confirm &amp; Save Class
+                        </button>
                     </div>
                 </form>
             </div>
-        @endif
-    </div>
-@endif
+        </div>
+    @endif
+</div>
 @endsection
