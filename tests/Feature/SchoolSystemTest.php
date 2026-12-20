@@ -73,6 +73,14 @@ class SchoolSystemTest extends TestCase
             ->assertSee('All Absent')
             ->assertSee('Save Attendance');
 
+        $this->actingAs($teacher)
+            ->get("/teacher/attendance?section_id={$sec6A->id}&mode=take")
+            ->assertOk()
+            ->assertSee('editing: true', false)
+            ->assertSee('All Present')
+            ->assertSee('All Absent')
+            ->assertSee('Save Attendance');
+
         $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec6B->id}")->assertForbidden();
     }
 
@@ -102,9 +110,10 @@ class SchoolSystemTest extends TestCase
 
         // Super Admin is strictly Read-Only
         $this->actingAs($superAdmin)
-            ->get("/admin/attendance?section_id={$sec6A->id}")
+            ->get("/admin/attendance?section_id={$sec6A->id}&mode=take")
             ->assertOk()
             ->assertSee('Read-Only View')
+            ->assertSee('editing: false', false)
             ->assertDontSee('Edit Attendance')
             ->assertDontSee('Take Attendance')
             ->assertDontSee('Save Attendance')

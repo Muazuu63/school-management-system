@@ -55,6 +55,7 @@ class AttendanceController extends Controller
             'records' => $records,
             'isTeacher' => (bool) $teacher,
             'isReadOnly' => $isReadOnly,
+            'startEditing' => ! $isReadOnly && $request->query('mode') === 'take',
         ]);
     }
 
@@ -123,7 +124,11 @@ class AttendanceController extends Controller
             );
         }
 
-        return back()->with('ok', "Attendance saved for {$saved} student(s).");
+        $targetRoute = $user->hasRole('teacher') ? 'teacher.attendance' : 'admin.attendance';
+
+        return redirect()
+            ->route($targetRoute, ['section_id' => $section->id, 'date' => $data['date']])
+            ->with('ok', "Attendance saved for {$saved} student(s).");
     }
 
     private function currentTeacher(Request $request): ?Employee

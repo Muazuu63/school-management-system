@@ -119,7 +119,7 @@
                 <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Date</label>
                 <input type="date" name="date" value="{{ $date }}" max="{{ today()->toDateString() }}" class="erp-input">
             </div>
-            <button class="erp-btn-primary">{{ $isReadOnly ? 'View Attendance' : 'Take Attendance' }}</button>
+            <button type="submit" @if(! $isReadOnly) name="mode" value="take" @endif class="erp-btn-primary">{{ $isReadOnly ? 'View Attendance' : 'Take Attendance' }}</button>
         </form>
 
         @if($isTeacher)
@@ -252,10 +252,15 @@
 
         <div class="space-y-4"
              x-data="{
-                 editing: false,
+                 editing: @js($startEditing && $students->isNotEmpty()),
                  statuses: @js($initialStatuses),
                  original: @js($initialStatuses),
                  bulk: '',
+                 init() {
+                     if (this.editing) {
+                         this.syncBulk();
+                     }
+                 },
                  startEdit() {
                      this.statuses = { ...this.original };
                      this.syncBulk();
@@ -291,7 +296,7 @@
             </div>
 
             <!-- VIEW MODE -->
-            <div x-show="!editing" class="erp-table-wrap">
+            <div x-show="!editing" @if($startEditing && $students->isNotEmpty()) x-cloak @endif class="erp-table-wrap">
                 <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
                     <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}</div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -357,7 +362,7 @@
 
             <!-- Editable panel for Admin and Teacher -->
             @if(! $isReadOnly)
-                <div x-show="editing" x-cloak class="erp-table-wrap">
+                <div x-show="editing" @if(! ($startEditing && $students->isNotEmpty())) x-cloak @endif class="erp-table-wrap">
                     <form action="{{ route($storeRoute) }}" method="POST">
                         @csrf
                         <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">

@@ -29,7 +29,7 @@
         </div>
         <button class="erp-btn-primary">Load Report</button>
         @if($canTakeAttendance)
-            <a href="{{ route($takeRoute, $selectedSection ? ['section_id' => $selectedSection->id] : []) }}" class="erp-btn-secondary">Take Attendance</a>
+            <a href="{{ route($takeRoute, $selectedSection ? ['section_id' => $selectedSection->id, 'mode' => 'take'] : []) }}" class="erp-btn-secondary">Take Attendance</a>
         @endif
         @if($selectedSection)
             <a href="{{ route($exportRoute, ['section_id' => $selectedSection->id, 'month' => $month]) }}" class="erp-btn-secondary">Export Monthly (.xlsx)</a>
