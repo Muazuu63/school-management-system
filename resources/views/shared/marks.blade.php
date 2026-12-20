@@ -303,7 +303,7 @@
             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Section</label>
             <select name="section_id" id="marks-section-select" required class="erp-input">
                 <option value="">Select Section</option>
-                @foreach($sections as $s)<option value="{{ $s->id }}" data-class-id="{{ $s->school_class_id }}" @selected($selectedSection?->id === $s->id)>{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }} ({{ $s->active_students_count ?? 0 }})</option>@endforeach
+                @foreach($sections as $s)<option value="{{ $s->id }}" data-class-id="{{ $s->school_class_id }}" @selected($selectedSection?->id === $s->id)>{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>@endforeach
             </select>
         </div>
         <div>

@@ -111,7 +111,6 @@ class ExamMarkController extends Controller
         $exams = Exam::query()->orderByDesc('starts_on')->get();
         $sections = Section::query()
             ->with('schoolClass:id,name')
-            ->withCount(['students as active_students_count' => fn ($q) => $q->where('status', 'active')])
             ->orderBy('school_class_id')
             ->orderBy('name');
         $subjects = Subject::query()->with('schoolClass:id,name')->orderBy('school_class_id')->orderBy('name');
