@@ -168,6 +168,40 @@ class SchoolSystemTest extends TestCase
         $this->assertEquals('approved', $mark->status);
     }
 
+    public function test_super_admin_marks_access_is_read_only(): void
+    {
+        $superAdmin = User::query()->where('login', 'superadmin')->first();
+        $admin = User::query()->where('login', 'admin')->first();
+        $exam = Exam::query()->first();
+        $sec6A = Section::query()->where('name', 'A')->first();
+        $math = Subject::query()->where('code', 'MATH-6')->first();
+
+        $query = "?exam_id={$exam->id}&section_id={$sec6A->id}&subject_id={$math->id}";
+
+        $this->actingAs($superAdmin)
+            ->get("/admin/marks{$query}")
+            ->assertOk()
+            ->assertSee('Read-Only View')
+            ->assertDontSee('Save Draft')
+            ->assertDontSee('Save &amp; Approve', false);
+
+        $this->actingAs($superAdmin)
+            ->post('/admin/marks', [
+                'exam_id' => $exam->id,
+                'section_id' => $sec6A->id,
+                'subject_id' => $math->id,
+                'submit_action' => 'approved',
+                'marks' => [],
+            ])->assertForbidden();
+
+        // Admin retains marks entry access
+        $this->actingAs($admin)
+            ->get("/admin/marks{$query}")
+            ->assertOk()
+            ->assertSee('Save Draft')
+            ->assertSee('Save &amp; Approve', false);
+    }
+
     public function test_result_calculator_orders_merit_list(): void
     {
         $exam = Exam::query()->first();

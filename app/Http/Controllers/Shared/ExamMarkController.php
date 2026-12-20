@@ -142,6 +142,7 @@ class ExamMarkController extends Controller
                 ->get();
 
             $existingMarks = Mark::query()
+                ->with(['enteredBy:id,name', 'reviewedBy:id,name'])
                 ->where('exam_id', $selectedExam->id)
                 ->where('subject_id', $selectedSubject->id)
                 ->whereIn('student_id', $students->pluck('id'))
@@ -159,11 +160,14 @@ class ExamMarkController extends Controller
             'students' => $students,
             'existingMarks' => $existingMarks,
             'isTeacher' => (bool) $teacher,
+            'isReadOnly' => $request->user()->hasRole('super_admin'),
         ]);
     }
 
     public function storeMarks(Request $request): RedirectResponse
     {
+        abort_if($request->user()->hasRole('super_admin'), 403, 'Super Admin has read-only access to exam marks.');
+
         $data = $request->validate([
             'exam_id' => ['required', 'exists:exams,id'],
             'section_id' => ['required', 'exists:sections,id'],

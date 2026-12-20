@@ -92,7 +92,7 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::post('/exams/{exam}/return-marks', [ExamMarkController::class, 'returnMarks'])->name('exams.return-marks');
     Route::get('/exams/{exam}/merit', [ExamMarkController::class, 'meritList'])->name('exams.merit');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
-    Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->name('marks.store');
+    Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->middleware('role:admin')->name('marks.store');
 
     // Fees & Library (admin shortcut)
     Route::get('/fees', [FeeController::class, 'index'])->name('fees');

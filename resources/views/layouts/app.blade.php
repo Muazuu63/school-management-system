@@ -64,7 +64,7 @@
                     ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance*', 'icon' => 'check', 'badge' => 0],
                     ['label' => 'Timetable', 'route' => 'admin.timetable', 'active' => 'admin.timetable*', 'icon' => 'calendar', 'badge' => 0],
                     ['label' => 'Exams & Approval', 'route' => 'admin.exams', 'active' => 'admin.exams*', 'icon' => 'chart', 'badge' => $submittedMarksCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
-                    ['label' => 'Marks Entry', 'route' => 'admin.marks', 'active' => 'admin.marks*', 'icon' => 'pencil', 'badge' => 0],
+                    ['label' => 'Marks Report', 'route' => 'admin.marks', 'active' => 'admin.marks*', 'icon' => 'pencil', 'badge' => 0],
                 ],
                 'Finance & Ops' => [
                     ['label' => 'Fees & Invoices', 'route' => 'admin.fees', 'active' => 'admin.fees*', 'icon' => 'cash', 'badge' => $unpaidInvoicesCount, 'badgeClass' => 'bg-gray-100 text-gray-700'],
