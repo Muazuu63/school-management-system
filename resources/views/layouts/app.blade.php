@@ -92,11 +92,25 @@
                 ],
             ],
             'teacher' => [
-                'Workspace' => [
-                    ['label' => 'My Dashboard', 'route' => 'teacher.dashboard', 'active' => 'teacher.dashboard', 'icon' => 'home', 'badge' => 0],
-                    ['label' => 'My Timetable', 'route' => 'teacher.timetable', 'active' => 'teacher.timetable', 'icon' => 'calendar', 'badge' => 0],
-                    ['label' => 'Mark Attendance', 'route' => 'teacher.attendance', 'active' => 'teacher.attendance*', 'icon' => 'check', 'badge' => 0],
-                    ['label' => 'Enter Marks', 'route' => 'teacher.marks', 'active' => 'teacher.marks*', 'icon' => 'pencil', 'badge' => 0],
+                'Overview' => [
+                    ['label' => 'Dashboard', 'route' => 'teacher.dashboard', 'active' => 'teacher.dashboard', 'icon' => 'home', 'badge' => 0],
+                ],
+                'My Classes' => [
+                    ['label' => 'Class List', 'route' => 'teacher.classes', 'active' => 'teacher.classes*', 'icon' => 'cap', 'badge' => 0],
+                    ['label' => 'Subject List', 'route' => 'teacher.subjects', 'active' => 'teacher.subjects*', 'icon' => 'book', 'badge' => 0],
+                    ['label' => 'Class Routine', 'route' => 'teacher.timetable', 'active' => 'teacher.timetable', 'icon' => 'calendar', 'badge' => 0],
+                ],
+                'Attendance' => [
+                    ['label' => 'Take Attendance', 'route' => 'teacher.attendance', 'active' => 'teacher.attendance', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'Attendance Report', 'route' => 'teacher.attendance.report', 'active' => 'teacher.attendance.report', 'icon' => 'chart', 'badge' => 0],
+                ],
+                'Examination' => [
+                    ['label' => 'Exam Schedule', 'route' => 'teacher.exams', 'active' => 'teacher.exams*', 'icon' => 'calendar', 'badge' => 0],
+                    ['label' => 'Marks Entry', 'route' => 'teacher.marks', 'active' => 'teacher.marks*', 'icon' => 'pencil', 'badge' => 0],
+                    ['label' => 'Results', 'route' => 'teacher.results', 'active' => 'teacher.results*', 'icon' => 'chart', 'badge' => 0],
+                ],
+                'Students' => [
+                    ['label' => 'Student List', 'route' => 'teacher.students', 'active' => 'teacher.students*', 'icon' => 'users', 'badge' => 0],
                 ],
             ],
             'student' => [

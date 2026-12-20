@@ -19,6 +19,7 @@ use App\Http\Controllers\Shared\SectionManageController;
 use App\Http\Controllers\Shared\TimetableController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
 use App\Http\Controllers\Teacher\BulkClassImportController;
+use App\Http\Controllers\Teacher\TeacherPortalController;
 use Illuminate\Support\Facades\Route;
 
 // ==================== PUBLIC SCHOOL WEBSITE ====================
@@ -129,17 +130,33 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
 // ==================== TEACHER PORTAL ====================
 Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')->group(function () {
     Route::get('/', [RoleDashboardController::class, 'teacher'])->name('dashboard');
+
+    // My Classes
+    Route::get('/classes', [TeacherPortalController::class, 'classes'])->name('classes');
+    Route::get('/subjects', [TeacherPortalController::class, 'subjects'])->name('subjects');
     Route::post('/classes/bulk-import', [BulkClassImportController::class, 'store'])->name('classes.bulk-import');
     Route::put('/sections/{section}', [SectionManageController::class, 'update'])->name('sections.update');
     Route::delete('/sections/{section}', [SectionManageController::class, 'destroy'])->name('sections.destroy');
+    Route::get('/timetable', [TimetableController::class, 'teacher'])->name('timetable');
+
+    // Attendance
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
     Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+    Route::get('/attendance/report', [TeacherPortalController::class, 'attendanceReport'])->name('attendance.report');
+
+    // Examination
+    Route::get('/exams', [TeacherPortalController::class, 'exams'])->name('exams');
     Route::get('/marks', [ExamMarkController::class, 'entryForm'])->name('marks');
     Route::post('/marks', [ExamMarkController::class, 'storeMarks'])->name('marks.store');
+    Route::get('/results', [TeacherPortalController::class, 'results'])->name('results');
+
+    // Students
+    Route::get('/students', [TeacherPortalController::class, 'students'])->name('students');
+
+    // Excel Exports
     Route::get('/exports/attendance', [ExportController::class, 'attendanceExcel'])->name('exports.attendance');
     Route::get('/exports/marks', [ExportController::class, 'subjectMarksExcel'])->name('exports.marks');
     Route::get('/exports/exams/{exam}/results', [ExportController::class, 'examResultsExcel'])->name('exports.results');
-    Route::get('/timetable', [TimetableController::class, 'teacher'])->name('timetable');
 });
 
 // ==================== STUDENT PORTAL ====================
