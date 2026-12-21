@@ -411,6 +411,11 @@ class TimetableController extends Controller
     public function teacher(Request $request): View
     {
         $employee = $request->user()->employee;
+        $selectedDay = $request->query('day');
+        if ($selectedDay && ! in_array($selectedDay, Timetable::DAYS, true)) {
+            $selectedDay = null;
+        }
+
         $entries = $employee
             ? Timetable::query()
                 ->with(['schoolClass:id,name', 'section:id,name', 'subject:id,name'])
@@ -424,12 +429,18 @@ class TimetableController extends Controller
             'mode' => 'teacher',
             'days' => Timetable::DAYS,
             'entries' => $entries,
+            'selectedDay' => $selectedDay,
         ]);
     }
 
     public function student(Request $request): View
     {
         $student = $request->user()->student;
+        $selectedDay = $request->query('day');
+        if ($selectedDay && ! in_array($selectedDay, Timetable::DAYS, true)) {
+            $selectedDay = null;
+        }
+
         $entries = $student
             ? Timetable::query()
                 ->with(['subject:id,name', 'employee.user:id,name'])
@@ -443,6 +454,7 @@ class TimetableController extends Controller
             'mode' => 'student',
             'days' => Timetable::DAYS,
             'entries' => $entries,
+            'selectedDay' => $selectedDay,
         ]);
     }
 

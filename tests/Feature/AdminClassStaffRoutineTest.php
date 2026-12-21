@@ -374,4 +374,62 @@ class AdminClassStaffRoutineTest extends TestCase
             'target_days' => ['Tuesday'],
         ])->assertForbidden();
     }
+
+    public function test_teacher_and_student_routine_show_day_cards_first_and_open_day_on_separate_page(): void
+    {
+        $teacherUser = User::query()->where('login', 'T1001')->firstOrFail();
+        $teacherEmp = $teacherUser->employee;
+        $studentUser = User::query()->where('role', 'student')->firstOrFail();
+        $student = $studentUser->student;
+        $subject = Subject::query()->where('school_class_id', $student->school_class_id)->firstOrFail();
+
+        Timetable::query()->firstOrCreate(
+            [
+                'academic_year_id' => $student->academic_year_id ?? \App\Models\AcademicYear::query()->where('is_current', true)->value('id'),
+                'section_id' => $student->section_id,
+                'day_of_week' => 'Saturday',
+                'start_time' => '15:00',
+            ],
+            [
+                'school_class_id' => $student->school_class_id,
+                'subject_id' => $subject->id,
+                'employee_id' => $teacherEmp->id,
+                'end_time' => '15:45',
+                'room' => 'R-105',
+            ]
+        );
+
+        // Teacher Step 1: Day cards only
+        $this->actingAs($teacherUser)->get('/teacher/timetable')
+            ->assertOk()
+            ->assertSee('Select a Day to View Classes')
+            ->assertSee('View schedule →')
+            ->assertSee(route('teacher.timetable', ['day' => 'Saturday']), false)
+            ->assertDontSee('Print Saturday');
+
+        // Teacher Step 2: Separate day page with Take Attendance link
+        $this->actingAs($teacherUser)->get('/teacher/timetable?day=Saturday')
+            ->assertOk()
+            ->assertSee('← All Days')
+            ->assertSee('Print Saturday')
+            ->assertSee($subject->name)
+            ->assertSee('03:00 PM – 03:45 PM')
+            ->assertSee('Take Attendance →');
+
+        // Student Step 1: Day cards only
+        $this->actingAs($studentUser)->get('/student/timetable')
+            ->assertOk()
+            ->assertSee('Select a Day to View Classes')
+            ->assertSee(route('student.timetable', ['day' => 'Saturday']), false)
+            ->assertDontSee('Print Saturday');
+
+        // Student Step 2: Separate day page without Take Attendance button
+        $this->actingAs($studentUser)->get('/student/timetable?day=Saturday')
+            ->assertOk()
+            ->assertSee('← All Days')
+            ->assertSee('Print Saturday')
+            ->assertSee($subject->name)
+            ->assertSee($teacherUser->name)
+            ->assertDontSee('Take Attendance →');
+    }
 }
