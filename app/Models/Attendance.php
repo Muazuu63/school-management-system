@@ -12,6 +12,7 @@ class Attendance extends Model
         'school_class_id',
         'section_id',
         'date',
+        'attendance_time',
         'status',
         'remarks',
         'marked_by',

@@ -119,6 +119,10 @@
                 <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Date</label>
                 <input type="date" name="date" value="{{ $date }}" max="{{ today()->toDateString() }}" class="erp-input">
             </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Time</label>
+                <input type="time" name="time" value="{{ $time }}" class="erp-input">
+            </div>
             <button type="submit" @if(! $isReadOnly) name="mode" value="take" @endif class="erp-btn-primary">{{ $isReadOnly ? 'View Attendance' : 'Take Attendance' }}</button>
         </form>
 
@@ -196,7 +200,12 @@
             <!-- VIEW MODE -->
             <div x-show="!editing" @if($startEditing && $students->isNotEmpty()) x-cloak @endif class="erp-table-wrap">
                 <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
-                    <div class="font-bold text-gray-900 text-sm">{{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}</div>
+                    <div class="font-bold text-gray-900 text-sm">
+                        {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}
+                        @if($time)
+                            <span class="text-amber-600 font-semibold">· {{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
+                        @endif
+                    </div>
                     <div class="flex flex-wrap items-center gap-2">
                         @php
                             $attExportRoute = $isTeacher ? 'teacher.exports.attendance' : 'admin.exports.attendance';
@@ -265,10 +274,14 @@
                         @csrf
                         <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">
                         <input type="hidden" name="date" value="{{ $date }}">
+                        <input type="hidden" name="time" value="{{ $time }}">
 
                         <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
                             <div class="font-bold text-gray-900 text-sm">
                                 Editing: {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}
+                                @if($time)
+                                    <span class="text-amber-600 font-semibold">· {{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
+                                @endif
                             </div>
                             <div class="flex items-center gap-2">
                                 <button type="button" @click="cancelEdit()" class="erp-btn-secondary text-xs">Cancel</button>

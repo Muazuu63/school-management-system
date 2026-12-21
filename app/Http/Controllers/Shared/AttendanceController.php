@@ -21,6 +21,8 @@ class AttendanceController extends Controller
         $isReadOnly = $request->user()->hasRole('super_admin');
         $sections = $this->accessibleSections($teacher);
         $date = $request->date('date')?->toDateString() ?? today()->toDateString();
+        $rawTime = trim((string) $request->query('time', ''));
+        $time = preg_match('/^\d{2}:\d{2}$/', $rawTime) ? $rawTime : null;
         $selectedSection = null;
         $students = collect();
         $existing = [];
@@ -45,12 +47,19 @@ class AttendanceController extends Controller
                 ->keyBy('student_id');
 
             $existing = $records->map(fn ($r) => $r->status)->all();
+
+            if ($time === null) {
+                $time = $records->pluck('attendance_time')->filter()->first();
+            }
         }
+
+        $time = $time ?: now()->format('H:i');
 
         return view('shared.attendance', [
             'sections' => $sections,
             'selectedSection' => $selectedSection,
             'date' => $date,
+            'time' => $time,
             'students' => $students,
             'existing' => $existing,
             'records' => $records,
@@ -68,9 +77,12 @@ class AttendanceController extends Controller
         $data = $request->validate([
             'section_id' => ['required', 'exists:sections,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
+            'time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
             'status' => ['required', 'array'],
             'status.*' => ['required', 'in:present,absent,late,leave'],
         ]);
+
+        $attendanceTime = $data['time'] ?? now()->format('H:i');
 
         $section = Section::query()->with('schoolClass:id,name')->findOrFail($data['section_id']);
         $teacher = $this->currentTeacher($request);
@@ -100,6 +112,7 @@ class AttendanceController extends Controller
                 $existingRecord->update([
                     'school_class_id' => $section->school_class_id,
                     'section_id' => $section->id,
+                    'attendance_time' => $attendanceTime,
                     'status' => $status,
                     'marked_by' => $user->id,
                 ]);
@@ -107,6 +120,7 @@ class AttendanceController extends Controller
                 Attendance::query()->create([
                     'student_id' => (int) $studentId,
                     'date' => $data['date'],
+                    'attendance_time' => $attendanceTime,
                     'school_class_id' => $section->school_class_id,
                     'section_id' => $section->id,
                     'status' => $status,
@@ -129,8 +143,8 @@ class AttendanceController extends Controller
         DataBackupService::snapshotSafe('attendance_saved');
 
         return redirect()
-            ->route($targetRoute, ['section_id' => $section->id, 'date' => $data['date']])
-            ->with('ok', "Attendance saved for {$saved} student(s).");
+            ->route($targetRoute, ['section_id' => $section->id, 'date' => $data['date'], 'time' => $attendanceTime])
+            ->with('ok', "Attendance saved for {$saved} student(s) at {$attendanceTime}.");
     }
 
     private function currentTeacher(Request $request): ?Employee
@@ -140,14 +154,21 @@ class AttendanceController extends Controller
 
     private function accessibleSections(?Employee $teacher)
     {
-        $query = Section::query()->with('schoolClass:id,name')->orderBy('school_class_id')->orderBy('name');
+        $query = Section::query()->with('schoolClass:id,name,sort_order');
 
         if ($teacher) {
             $sectionIds = $teacher->assignments()->pluck('section_id')->unique();
             $query->whereIn('id', $sectionIds);
         }
 
-        return $query->get();
+        return $query->get()
+            ->sortBy(fn (Section $sec) => sprintf(
+                '%04d-%s-%s',
+                $sec->schoolClass?->sort_order ?? 999,
+                $sec->schoolClass?->name ?? '',
+                $sec->name
+            ))
+            ->values();
     }
 
     private function authorizeSection(?Employee $teacher, Section $section): void
