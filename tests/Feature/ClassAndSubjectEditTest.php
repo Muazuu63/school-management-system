@@ -143,4 +143,74 @@ class ClassAndSubjectEditTest extends TestCase
 
         $this->assertDatabaseMissing('subjects', ['id' => $unused->id]);
     }
+
+    public function test_renaming_class_in_class_list_updates_subject_student_and_exam_schedule_lists(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $employee = $teacher->employee;
+
+        // Create an isolated single-section class with a subject and student assigned to T1001
+        $oldClass = SchoolClass::query()->create(['name' => 'Class 12', 'numeric_level' => 12, 'sort_order' => 12]);
+        $sec = Section::query()->create(['school_class_id' => $oldClass->id, 'name' => 'None', 'capacity' => 30]);
+        $sub = Subject::query()->create([
+            'school_class_id' => $oldClass->id,
+            'name' => 'ICT Sync Test',
+            'code' => 'ICT-12',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ]);
+
+        $year = \App\Models\AcademicYear::current();
+        \App\Models\TeacherAssignment::query()->create([
+            'academic_year_id' => $year->id,
+            'employee_id' => $employee->id,
+            'school_class_id' => $oldClass->id,
+            'section_id' => $sec->id,
+            'subject_id' => $sub->id,
+            'is_class_teacher' => true,
+        ]);
+
+        $stuUser = User::query()->create([
+            'name' => 'Sync Student',
+            'login' => '2612001',
+            'role' => 'student',
+            'is_active' => true,
+            'password' => 'password',
+        ]);
+        \App\Models\Student::query()->create([
+            'user_id' => $stuUser->id,
+            'student_no' => '2612001',
+            'academic_year_id' => $year->id,
+            'school_class_id' => $oldClass->id,
+            'section_id' => $sec->id,
+            'roll' => 1,
+            'guardian_name' => 'Guardian',
+            'guardian_phone' => '01712000001',
+            'admitted_on' => today()->toDateString(),
+            'status' => 'active',
+        ]);
+
+        // Rename Class 12 -> Class 1 via Class List
+        $this->actingAs($teacher)->put("/teacher/sections/{$sec->id}", [
+            'class_name' => '1',
+            'section_name' => 'None',
+            'redirect_to' => 'classes',
+        ])->assertRedirect(route('teacher.classes'));
+
+        $this->actingAs($teacher)->get('/teacher/classes')->assertOk()->assertSee('Class 1');
+        $this->actingAs($teacher)->get('/teacher/subjects')->assertOk()->assertSee('Class 1');
+        $this->actingAs($teacher)->get('/teacher/students')->assertOk()->assertSee('Class 1');
+        $this->actingAs($teacher)->get('/teacher/exams')->assertOk()->assertSee('Class 1');
+
+        $sec->refresh();
+        $this->actingAs($teacher)->get("/teacher/subjects?class_id={$sec->school_class_id}")
+            ->assertOk()
+            ->assertSee('ICT Sync Test');
+        $this->actingAs($teacher)->get("/teacher/students?section_id={$sec->id}")
+            ->assertOk()
+            ->assertSee('Sync Student');
+        $this->actingAs($teacher)->get("/teacher/exams?class_id={$sec->school_class_id}")
+            ->assertOk()
+            ->assertSee('ICT Sync Test');
+    }
 }

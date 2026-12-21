@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Shared;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
+use App\Models\Homework;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\Student;
+use App\Models\StudentEnrollment;
+use App\Models\Subject;
 use App\Models\TeacherAssignment;
 use App\Models\Timetable;
 use App\Services\AuditLogService;
@@ -97,9 +100,28 @@ class SectionManageController extends Controller
                 ], $extraFields));
 
                 Student::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
+                StudentEnrollment::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
+                Homework::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
                 Attendance::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
                 Timetable::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
                 TeacherAssignment::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
+
+                // If old class has no remaining sections, sync its subjects into target class so Subject List stays updated
+                if ($oldClass->sections()->count() === 0) {
+                    $existingCodes = Subject::query()
+                        ->where('school_class_id', $targetClass->id)
+                        ->pluck('code')
+                        ->map(fn ($code) => strtoupper((string) $code))
+                        ->all();
+
+                    $oldSubjects = Subject::query()->where('school_class_id', $oldClass->id)->get();
+                    foreach ($oldSubjects as $subject) {
+                        if (! in_array(strtoupper($subject->code), $existingCodes, true)) {
+                            $subject->update(['school_class_id' => $targetClass->id]);
+                            $existingCodes[] = strtoupper($subject->code);
+                        }
+                    }
+                }
 
                 // Remove old class only if it is now completely empty
                 if ($oldClass->sections()->count() === 0 && $oldClass->subjects()->count() === 0 && $oldClass->students()->count() === 0) {

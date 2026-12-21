@@ -36,7 +36,13 @@ class TeacherPortalPagesTest extends TestCase
             ->assertOk()
             ->assertSee('Attendance Report')
             ->assertSee('Ayaan Karim');
-        $this->actingAs($teacher)->get('/teacher/exams')->assertOk()->assertSee($exam->name);
+        $this->actingAs($teacher)->get('/teacher/exams')
+            ->assertOk()
+            ->assertSee('Select a Class to View Exam Schedule')
+            ->assertSee('Class 6');
+        $this->actingAs($teacher)->get("/teacher/exams?class_id={$sec6A->school_class_id}")
+            ->assertOk()
+            ->assertSee($exam->name);
         $this->actingAs($teacher)->get("/teacher/results?exam_id={$exam->id}&section_id={$sec6A->id}")
             ->assertOk()
             ->assertSee('Ayaan Karim')

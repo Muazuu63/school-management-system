@@ -65,7 +65,7 @@ class TeacherPortalController extends Controller
             ->merge($allSubjects->pluck('schoolClass'))
             ->filter()
             ->unique('id')
-            ->sortBy('sort_order')
+            ->sortBy(fn ($cls) => sprintf('%04d-%s', $cls->sort_order ?? 999, $cls->name))
             ->values();
 
         $subjectsCountByClass = $allSubjects->groupBy('school_class_id')->map->count();
@@ -135,10 +135,53 @@ class TeacherPortalController extends Controller
         ]);
     }
 
-    public function exams(): View
+    public function exams(Request $request): View
     {
+        $teacher = $this->teacher($request);
+        $assignedSections = $this->assignedSections($teacher);
+        $sectionsByClass = $assignedSections->groupBy('school_class_id');
+
+        $classes = $assignedSections->pluck('schoolClass')
+            ->filter()
+            ->unique('id')
+            ->sortBy(fn ($cls) => sprintf('%04d-%s', $cls->sort_order ?? 999, $cls->name))
+            ->values();
+
+        $exams = Exam::query()->with('academicYear:id,name')->withCount('marks')->orderByDesc('starts_on')->get();
+
+        $selectedClassId = $request->integer('class_id') ?: null;
+        if ($selectedClassId) {
+            abort_unless($classes->contains('id', $selectedClassId), 403, 'You are not assigned to this class.');
+        }
+
+        $selectedClass = $selectedClassId ? $classes->firstWhere('id', $selectedClassId) : null;
+        $classSubjects = $selectedClass
+            ? Subject::query()->where('school_class_id', $selectedClass->id)->orderBy('name')->get()
+            : collect();
+        $firstSection = $selectedClass
+            ? $sectionsByClass->get($selectedClass->id, collect())->first()
+            : null;
+        $classSections = $selectedClass
+            ? $sectionsByClass->get($selectedClass->id, collect())
+            : collect();
+
+        $subjectCountByClass = $classes->isNotEmpty()
+            ? Subject::query()
+                ->whereIn('school_class_id', $classes->pluck('id'))
+                ->selectRaw('school_class_id, COUNT(*) as cnt')
+                ->groupBy('school_class_id')
+                ->pluck('cnt', 'school_class_id')
+            : collect();
+
         return view('teacher.exams', [
-            'exams' => Exam::query()->with('academicYear:id,name')->withCount('marks')->orderByDesc('starts_on')->get(),
+            'classes' => $classes,
+            'selectedClass' => $selectedClass,
+            'classSubjects' => $classSubjects,
+            'classSections' => $classSections,
+            'firstSection' => $firstSection,
+            'subjectCountByClass' => $subjectCountByClass,
+            'sectionsByClass' => $sectionsByClass,
+            'exams' => $exams,
         ]);
     }
 
@@ -237,11 +280,16 @@ class TeacherPortalController extends Controller
         $ids = $teacher->assignments()->pluck('section_id')->unique();
 
         return Section::query()
-            ->with('schoolClass:id,name')
+            ->with('schoolClass:id,name,sort_order')
             ->whereIn('id', $ids)
-            ->orderBy('school_class_id')
-            ->orderBy('name')
-            ->get();
+            ->get()
+            ->sortBy(fn (Section $sec) => sprintf(
+                '%04d-%s-%s',
+                $sec->schoolClass?->sort_order ?? 999,
+                $sec->schoolClass?->name ?? '',
+                $sec->name
+            ))
+            ->values();
     }
 
     private function authorizeSection(?Employee $teacher, Section $section): void

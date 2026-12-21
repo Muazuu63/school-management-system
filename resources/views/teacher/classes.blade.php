@@ -100,6 +100,8 @@
                 <div class="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
                     <a href="{{ route('teacher.attendance', ['section_id' => $sec->id]) }}" class="erp-btn-primary text-xs text-center">Attendance</a>
                     <a href="{{ route('teacher.students', ['section_id' => $sec->id]) }}" class="erp-btn-secondary text-xs text-center">Students</a>
+                    <a href="{{ route('teacher.subjects', ['class_id' => $sec->school_class_id]) }}" class="erp-btn-secondary text-xs text-center">Subjects</a>
+                    <a href="{{ route('teacher.exams', ['class_id' => $sec->school_class_id]) }}" class="erp-btn-secondary text-xs text-center">Exams</a>
                 </div>
             </div>
         @empty
