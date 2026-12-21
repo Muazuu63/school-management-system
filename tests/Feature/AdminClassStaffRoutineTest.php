@@ -224,4 +224,38 @@ class AdminClassStaffRoutineTest extends TestCase
         $this->assertDatabaseMissing('employees', ['id' => $emp->id]);
         $this->assertDatabaseMissing('users', ['login' => 'T9901']);
     }
+
+    public function test_removing_staff_with_historical_attendance_and_marks_preserves_records_without_fk_error(): void
+    {
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+        $teacherUser = User::query()->where('login', 'T1001')->firstOrFail();
+        $teacherEmp = $teacherUser->employee;
+
+        // Seeded teacher T1001 may have attendance/marks/notices — ensure at least one attendance row is marked by T1001
+        $student = \App\Models\Student::query()->firstOrFail();
+        $att = \App\Models\Attendance::query()->create([
+            'student_id' => $student->id,
+            'school_class_id' => $student->school_class_id,
+            'section_id' => $student->section_id,
+            'date' => today()->subDays(5)->toDateString(),
+            'attendance_time' => '10:00',
+            'status' => 'present',
+            'marked_by' => $teacherUser->id,
+        ]);
+
+        $this->actingAs($admin)->delete("/admin/staff/{$teacherEmp->id}")
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        // Teacher removed cleanly
+        $this->assertDatabaseMissing('employees', ['id' => $teacherEmp->id]);
+        $this->assertDatabaseMissing('users', ['id' => $teacherUser->id]);
+
+        // Historical attendance row preserved & reassigned to deleting admin
+        $this->assertDatabaseHas('attendances', [
+            'id' => $att->id,
+            'marked_by' => $admin->id,
+            'status' => 'present',
+        ]);
+    }
 }

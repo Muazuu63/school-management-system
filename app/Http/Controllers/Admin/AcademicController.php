@@ -227,12 +227,49 @@ class AcademicController extends Controller
         $employee->loadMissing('user');
         $label = ($employee->user?->name ?? 'Staff')." ({$employee->employee_no})";
         $userId = $employee->user_id;
+        $adminId = $request->user()->id;
 
         DataBackupService::snapshotSafe('before_remove_staff');
 
-        DB::transaction(function () use ($employee, $userId, $label) {
+        $preservedCount = 0;
+
+        DB::transaction(function () use ($employee, $userId, $adminId, $label, &$preservedCount) {
             DB::table('teacher_assignments')->where('employee_id', $employee->id)->delete();
             DB::table('timetables')->where('employee_id', $employee->id)->delete();
+            DB::table('homeworks')->where('teacher_id', $employee->id)->update(['teacher_id' => null]);
+
+            if ($userId) {
+                // Reassign restrictOnDelete historical attribution to the deleting admin so student records are never lost
+                $restrictTables = [
+                    'attendances' => 'marked_by',
+                    'marks' => 'entered_by',
+                    'fee_payments' => 'received_by',
+                    'book_issues' => 'issued_by',
+                    'notices' => 'created_by',
+                ];
+                foreach ($restrictTables as $table => $column) {
+                    $preservedCount += DB::table($table)->where($column, $userId)->update([$column => $adminId]);
+                }
+
+                // Nullify optional references
+                $nullTables = [
+                    'marks' => 'reviewed_by',
+                    'admissions' => 'reviewed_by',
+                    'activity_logs' => 'user_id',
+                    'certificates' => 'issued_by',
+                    'homework_submissions' => 'graded_by',
+                    'leave_requests' => 'reviewed_by',
+                    'payrolls' => 'processed_by',
+                    'mark_revisions' => 'changed_by',
+                ];
+                foreach ($nullTables as $table => $column) {
+                    DB::table($table)->where($column, $userId)->update([$column => null]);
+                }
+
+                // Cascade-like cleanup for user's own leave requests
+                DB::table('leave_requests')->where('user_id', $userId)->delete();
+            }
+
             $employee->delete();
 
             if ($userId) {
@@ -242,12 +279,19 @@ class AcademicController extends Controller
                     ->delete();
             }
 
-            AuditLogService::record('staff.deleted', 'Employee', $employee->id, "Removed staff {$label}.");
+            AuditLogService::record(
+                'staff.deleted',
+                'Employee',
+                $employee->id,
+                "Removed staff {$label}." . ($preservedCount > 0 ? " Preserved {$preservedCount} historical record(s) under Admin." : '')
+            );
         });
 
         DataBackupService::snapshotSafe('after_remove_staff');
 
-        return back()->with('ok', "Removed staff {$label}. Auto-backup saved in school_data/backups/.");
+        $note = $preservedCount > 0 ? " ({$preservedCount} historical record(s) safely preserved.)" : '';
+
+        return back()->with('ok', "Removed staff {$label}.{$note} Auto-backup saved in school_data/backups/.");
     }
 
     public function destroyAssignment(TeacherAssignment $assignment): RedirectResponse
