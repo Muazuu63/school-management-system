@@ -22,9 +22,12 @@ class TimetableController extends Controller
     public function admin(Request $request): View
     {
         $sectionId = $request->integer('section_id');
+        $employeeId = $request->integer('employee_id');
+
         $entries = Timetable::query()
             ->with(['schoolClass:id,name', 'section:id,name', 'subject:id,name', 'employee.user:id,name'])
             ->when($sectionId, fn ($q) => $q->where('section_id', $sectionId))
+            ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
             ->orderBy('start_time')
             ->get()
             ->groupBy('day_of_week');
@@ -48,6 +51,7 @@ class TimetableController extends Controller
             'subjects' => Subject::query()->with('schoolClass:id,name')->orderBy('school_class_id')->orderBy('name')->get(),
             'teachers' => Employee::query()->with('user:id,name')->where('status', 'active')->get(),
             'selectedSectionId' => $sectionId ?: null,
+            'selectedEmployeeId' => $employeeId ?: null,
         ]);
     }
 

@@ -374,16 +374,32 @@
 
     <div x-data="routineManager()" class="space-y-4">
         <div class="erp-card p-4 flex flex-wrap justify-between items-center gap-3">
-            <form method="GET" class="flex flex-wrap items-center gap-2">
-                <label class="text-xs font-semibold text-gray-500 uppercase">Filter Class:</label>
-                <select name="section_id" onchange="this.form.submit()" class="erp-input py-1.5 text-xs min-w-[180px]">
-                    <option value="">All Classes &amp; Sections</option>
-                    @foreach($sections as $s)
-                        <option value="{{ $s->id }}" @selected($selectedSectionId == $s->id)>
-                            {{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}
-                        </option>
-                    @endforeach
-                </select>
+            <form method="GET" class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2">
+                    <label class="text-xs font-semibold text-gray-500 uppercase">Class:</label>
+                    <select name="section_id" onchange="this.form.submit()" class="erp-input py-1.5 text-xs min-w-[160px]">
+                        <option value="">All Classes</option>
+                        @foreach($sections as $s)
+                            <option value="{{ $s->id }}" @selected($selectedSectionId == $s->id)>
+                                {{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-xs font-semibold text-gray-500 uppercase">Teacher:</label>
+                    <select name="employee_id" onchange="this.form.submit()" class="erp-input py-1.5 text-xs min-w-[170px]">
+                        <option value="">All Teachers</option>
+                        @foreach($teachers as $t)
+                            <option value="{{ $t->id }}" @selected(($selectedEmployeeId ?? null) == $t->id)>
+                                {{ $t->user->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                @if($selectedSectionId || ($selectedEmployeeId ?? null))
+                    <a href="{{ route('admin.timetable') }}" class="text-xs font-semibold text-amber-600 hover:underline">Reset</a>
+                @endif
             </form>
 
             @if($isAdminEditor)
@@ -745,34 +761,76 @@
     </div>
 @endif
 
-<div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+<div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4 items-start">
     @foreach($days as $day)
+        @php
+            $dayEntries = $entries->get($day, collect());
+            $groupedByTeacher = $mode === 'admin'
+                ? $dayEntries->groupBy(fn ($item) => $item->employee_id)->sortBy(fn ($group) => $group->first()->employee?->user?->name ?? '')
+                : collect();
+        @endphp
         <div class="erp-card p-4">
-            <h3 class="font-bold text-gray-900 border-b border-gray-100 pb-2 mb-3 text-sm">{{ $day }}</h3>
-            <div class="space-y-2 text-sm">
-                @forelse($entries->get($day, collect()) as $e)
-                    <div class="border border-gray-100 rounded-xl p-3 flex justify-between gap-2 bg-gray-50/50">
-                        <div class="min-w-0">
-                            <div class="font-semibold text-gray-900 truncate">{{ $e->subject->name }}</div>
-                            <div class="text-xs text-gray-500 mt-0.5">
-                                @if($mode !== 'student') {{ $e->section->name === 'None' ? $e->schoolClass->name : $e->schoolClass->name.' ('.$e->section->name.')' }} · @endif
-                                @if($mode !== 'teacher') {{ $e->employee->user->name }} @endif
-                                {{ $e->room ? '· Room '.$e->room : '' }}
-                            </div>
-                            <div class="text-[11px] font-semibold text-amber-600 mt-1">{{ $e->start_time }} – {{ $e->end_time }}</div>
-                        </div>
-                        @if($isAdminEditor)
-                            <form action="{{ route('admin.timetable.destroy', $e) }}" method="POST" onsubmit="return confirm('Remove this period?');">
-                                @csrf
-                                @method('DELETE')
-                                <button class="text-rose-500 text-sm font-bold hover:text-rose-700 px-1" title="Remove">×</button>
-                            </form>
-                        @endif
-                    </div>
-                @empty
-                    <div class="text-xs text-gray-400 py-3">No periods scheduled.</div>
-                @endforelse
+            <div class="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
+                <h3 class="font-bold text-gray-900 text-sm">{{ $day }}</h3>
+                @if($dayEntries->isNotEmpty())
+                    <span class="px-2 py-0.5 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 tabular-nums">{{ $dayEntries->count() }} period(s)</span>
+                @endif
             </div>
+
+            @if($dayEntries->isEmpty())
+                <div class="text-xs text-gray-400 py-3">No periods scheduled.</div>
+            @elseif($mode === 'admin')
+                <div class="space-y-3">
+                    @foreach($groupedByTeacher as $teacherGroup)
+                        @php
+                            $teacherName = $teacherGroup->first()->employee?->user?->name ?? 'Teacher';
+                        @endphp
+                        <div class="rounded-xl border border-gray-200 overflow-hidden bg-white">
+                            <div class="px-3 py-2 bg-amber-50/80 border-b border-amber-100 flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-gray-900 truncate">{{ $teacherName }}</span>
+                                <span class="shrink-0 px-1.5 py-0.5 rounded bg-white ring-1 ring-amber-200 text-[10px] font-semibold text-amber-700 tabular-nums">{{ $teacherGroup->count() }}</span>
+                            </div>
+                            <div class="divide-y divide-gray-100">
+                                @foreach($teacherGroup->sortBy('start_time') as $e)
+                                    <div class="px-3 py-2.5 flex justify-between items-start gap-2 hover:bg-gray-50/60">
+                                        <div class="min-w-0">
+                                            <div class="text-xs font-semibold text-gray-900 truncate">{{ $e->subject->name }}</div>
+                                            <div class="text-[11px] text-gray-500 mt-0.5">
+                                                {{ $e->section->name === 'None' ? $e->schoolClass->name : $e->schoolClass->name.' ('.$e->section->name.')' }}
+                                                {{ $e->room ? '· Room '.$e->room : '' }}
+                                            </div>
+                                            <div class="text-[11px] font-semibold text-amber-600 mt-0.5 tabular-nums">{{ $e->start_time }} – {{ $e->end_time }}</div>
+                                        </div>
+                                        @if($isAdminEditor)
+                                            <form action="{{ route('admin.timetable.destroy', $e) }}" method="POST" onsubmit="return confirm('Remove this period?');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button class="text-rose-500 text-sm font-bold hover:text-rose-700 px-1 leading-none" title="Remove">×</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="space-y-2 text-sm">
+                    @foreach($dayEntries as $e)
+                        <div class="border border-gray-100 rounded-xl p-3 flex justify-between gap-2 bg-gray-50/50">
+                            <div class="min-w-0">
+                                <div class="font-semibold text-gray-900 truncate">{{ $e->subject->name }}</div>
+                                <div class="text-xs text-gray-500 mt-0.5">
+                                    @if($mode !== 'student') {{ $e->section->name === 'None' ? $e->schoolClass->name : $e->schoolClass->name.' ('.$e->section->name.')' }} · @endif
+                                    @if($mode !== 'teacher') {{ $e->employee->user->name }} @endif
+                                    {{ $e->room ? '· Room '.$e->room : '' }}
+                                </div>
+                                <div class="text-[11px] font-semibold text-amber-600 mt-1">{{ $e->start_time }} – {{ $e->end_time }}</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </div>
     @endforeach
 </div>
