@@ -367,6 +367,24 @@
         },
         removeRawRow(idx) {
             this.rawRows.splice(idx, 1);
+        },
+
+        // Copy Day modal
+        copyOpen: false,
+        copySourceDay: '',
+        copySourceCount: 0,
+        copyTargetDays: [],
+        copyOtherDays() {
+            return this.days.filter(d => d !== this.copySourceDay);
+        },
+        openCopyDay(day, count) {
+            this.copySourceDay = day;
+            this.copySourceCount = count;
+            this.copyTargetDays = this.copyOtherDays();
+            this.copyOpen = true;
+        },
+        toggleAllCopyDays(checked) {
+            this.copyTargetDays = checked ? this.copyOtherDays() : [];
         }
             };
         };
@@ -757,8 +775,70 @@
                     </form>
                 </div>
             </div>
+
+            <!-- Copy Day Routine Modal -->
+            <div x-show="copyOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="copyOpen = false">
+                <div @click.outside="copyOpen = false" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-md overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Duplicate Day Routine</div>
+                            <h2 class="text-base font-bold text-gray-900" x-text="'Copy ' + copySourceDay + ' → Other Days'"></h2>
+                        </div>
+                        <button type="button" @click="copyOpen = false" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 text-lg leading-none">×</button>
+                    </div>
+
+                    <form action="{{ route('admin.timetable.copy-day') }}" method="POST" class="p-6 space-y-4">
+                        @csrf
+                        <input type="hidden" name="source_day" :value="copySourceDay">
+                        @if($selectedSectionId)
+                            <input type="hidden" name="section_id" value="{{ $selectedSectionId }}">
+                        @endif
+                        @if($selectedEmployeeId ?? null)
+                            <input type="hidden" name="employee_id" value="{{ $selectedEmployeeId }}">
+                        @endif
+
+                        <div class="rounded-lg bg-amber-50/70 ring-1 ring-amber-200 px-3.5 py-2 text-xs text-gray-700">
+                            Copying <strong x-text="copySourceCount"></strong> period(s) from <strong x-text="copySourceDay"></strong>
+                            @if($selectedSectionId || ($selectedEmployeeId ?? null))
+                                <span class="text-amber-800 font-medium">(current filter applied)</span>
+                            @else
+                                <span class="text-gray-500">(all classes &amp; teachers)</span>
+                            @endif
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-semibold text-gray-600 uppercase">Select Target Days *</span>
+                                <label class="flex items-center gap-1.5 text-xs font-semibold text-amber-700 cursor-pointer">
+                                    <input type="checkbox" :checked="copyTargetDays.length === copyOtherDays().length" @change="toggleAllCopyDays($event.target.checked)" class="accent-amber-600">
+                                    <span>Select All</span>
+                                </label>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <template x-for="d in copyOtherDays()" :key="d">
+                                    <label class="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-800 cursor-pointer hover:bg-amber-50/40">
+                                        <input type="checkbox" name="target_days[]" :value="d" x-model="copyTargetDays" class="accent-emerald-600">
+                                        <span x-text="d"></span>
+                                    </label>
+                                </template>
+                            </div>
+                        </div>
+
+                        <label class="flex items-start gap-2 rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-xs text-gray-700 cursor-pointer">
+                            <input type="checkbox" name="replace_target" value="1" class="mt-0.5 accent-rose-600">
+                            <span><strong>Replace</strong> existing periods on selected target days (before copying).</span>
+                        </label>
+
+                        <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                            <button type="button" @click="copyOpen = false" class="erp-btn-secondary text-xs">Cancel</button>
+                            <button type="submit" :disabled="copyTargetDays.length === 0" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm disabled:opacity-50">
+                                Copy Routine
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         @endif
-    </div>
 @endif
 
 <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4 items-start">
@@ -770,10 +850,19 @@
                 : collect();
         @endphp
         <div class="erp-card p-4">
-            <div class="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
-                <h3 class="font-bold text-gray-900 text-sm">{{ $day }}</h3>
-                @if($dayEntries->isNotEmpty())
-                    <span class="px-2 py-0.5 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 tabular-nums">{{ $dayEntries->count() }} period(s)</span>
+            <div class="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 mb-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="font-bold text-gray-900 text-sm">{{ $day }}</h3>
+                    @if($dayEntries->isNotEmpty())
+                        <span class="px-2 py-0.5 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 tabular-nums">{{ $dayEntries->count() }}</span>
+                    @endif
+                </div>
+                @if($isAdminEditor && $dayEntries->isNotEmpty())
+                    <button type="button"
+                            @click="openCopyDay('{{ $day }}', {{ $dayEntries->count() }})"
+                            class="px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 text-[11px] font-semibold hover:bg-emerald-600 hover:text-white transition shrink-0">
+                        Copy Day →
+                    </button>
                 @endif
             </div>
 
@@ -817,4 +906,8 @@
         </div>
     @endforeach
 </div>
+
+@if($mode === 'admin')
+    </div>
+@endif
 @endsection

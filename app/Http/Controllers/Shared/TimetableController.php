@@ -129,6 +129,115 @@ class TimetableController extends Controller
         return back()->with('ok', 'Period removed.');
     }
 
+    public function copyDay(Request $request, TimetableClashService $clashes): RedirectResponse
+    {
+        $data = $request->validate([
+            'source_day' => ['required', 'in:'.implode(',', Timetable::DAYS)],
+            'target_days' => ['required', 'array', 'min:1'],
+            'target_days.*' => ['required', 'in:'.implode(',', Timetable::DAYS)],
+            'section_id' => ['nullable', 'exists:sections,id'],
+            'employee_id' => ['nullable', 'exists:employees,id'],
+            'replace_target' => ['nullable', 'boolean'],
+        ], [
+            'target_days.required' => 'কমপক্ষে ১টি দিন নির্বাচন করুন।',
+            'target_days.min' => 'কমপক্ষে ১টি দিন নির্বাচন করুন।',
+        ]);
+
+        $year = AcademicYear::current();
+        if (! $year) {
+            return back()->with('error', 'No active academic year found.');
+        }
+
+        $sourceDay = $data['source_day'];
+        $targetDays = array_values(array_filter(
+            array_unique($data['target_days']),
+            fn ($d) => $d !== $sourceDay
+        ));
+
+        if (empty($targetDays)) {
+            return back()->with('error', 'অন্য যেকোনো একটি দিন নির্বাচন করুন।');
+        }
+
+        $sectionId = ! empty($data['section_id']) ? (int) $data['section_id'] : null;
+        $employeeId = ! empty($data['employee_id']) ? (int) $data['employee_id'] : null;
+        $replaceTarget = $request->boolean('replace_target');
+
+        $sourcePeriods = Timetable::query()
+            ->where('academic_year_id', $year->id)
+            ->where('day_of_week', $sourceDay)
+            ->when($sectionId, fn ($q) => $q->where('section_id', $sectionId))
+            ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
+            ->orderBy('start_time')
+            ->get();
+
+        if ($sourcePeriods->isEmpty()) {
+            return back()->with('error', "{$sourceDay}-এ কপি করার মতো কোনো পিরিয়ড নেই।");
+        }
+
+        DataBackupService::snapshotSafe('before_timetable_copy_day');
+
+        $copied = 0;
+        $skipped = 0;
+
+        DB::transaction(function () use ($sourcePeriods, $targetDays, $year, $sectionId, $employeeId, $replaceTarget, $clashes, $sourceDay, &$copied, &$skipped) {
+            foreach ($targetDays as $targetDay) {
+                if ($replaceTarget) {
+                    Timetable::query()
+                        ->where('academic_year_id', $year->id)
+                        ->where('day_of_week', $targetDay)
+                        ->when($sectionId, fn ($q) => $q->where('section_id', $sectionId))
+                        ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
+                        ->delete();
+                }
+
+                foreach ($sourcePeriods as $period) {
+                    $clash = $clashes->findClash(
+                        $year->id,
+                        (int) $period->section_id,
+                        (int) $period->employee_id,
+                        $targetDay,
+                        $period->start_time,
+                        $period->end_time,
+                        $period->room
+                    );
+
+                    if ($clash) {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    Timetable::query()->create([
+                        'academic_year_id' => $year->id,
+                        'school_class_id' => $period->school_class_id,
+                        'section_id' => $period->section_id,
+                        'subject_id' => $period->subject_id,
+                        'employee_id' => $period->employee_id,
+                        'day_of_week' => $targetDay,
+                        'start_time' => $period->start_time,
+                        'end_time' => $period->end_time,
+                        'room' => $period->room,
+                    ]);
+                    $copied++;
+                }
+            }
+
+            AuditLogService::record(
+                'timetable.day_copied',
+                'Timetable',
+                null,
+                "Copied {$sourceDay} routine to ".implode(', ', $targetDays)." ({$copied} added, {$skipped} skipped)."
+            );
+        });
+
+        DataBackupService::snapshotSafe('after_timetable_copy_day');
+
+        $daysText = implode(', ', $targetDays);
+        $skipText = $skipped > 0 ? " ({$skipped}টি ক্ল্যাশ/আগেই থাকায় স্কিপ হয়েছে)" : '';
+
+        return back()->with('ok', "{$sourceDay} থেকে {$daysText}-এ মোট {$copied}টি পিরিয়ড কপি হয়েছে!{$skipText}");
+    }
+
     public function bulkStore(Request $request, TimetableClashService $clashes): RedirectResponse
     {
         $data = $request->validate([

@@ -335,5 +335,36 @@ class AdminClassStaffRoutineTest extends TestCase
         // Student blocked
         $student = User::query()->where('role', 'student')->firstOrFail();
         $this->actingAs($student)->get(route('admin.timetable.teacher', ['employee' => $teacher->id]))->assertForbidden();
+
+        // Copy Saturday routine -> Sunday & Monday (skipping any existing clashes safely)
+        $this->actingAs($admin)->get('/admin/timetable')->assertOk()->assertSee('Copy Day →');
+        $this->actingAs($admin)->get(route('admin.timetable.teacher', ['employee' => $teacher->id, 'day' => 'Saturday']))
+            ->assertOk()
+            ->assertSee('Copy Saturday → Other Days');
+
+        $this->actingAs($admin)->post('/admin/timetable/copy-day', [
+            'source_day' => 'Saturday',
+            'employee_id' => $teacher->id,
+            'target_days' => ['Sunday', 'Monday'],
+        ])->assertRedirect()->assertSessionHas('ok');
+
+        $this->assertDatabaseHas('timetables', [
+            'employee_id' => $teacher->id,
+            'day_of_week' => 'Sunday',
+            'start_time' => '07:00',
+            'end_time' => '07:40',
+        ]);
+        $this->assertDatabaseHas('timetables', [
+            'employee_id' => $teacher->id,
+            'day_of_week' => 'Monday',
+            'start_time' => '08:20',
+            'end_time' => '09:00',
+        ]);
+
+        // Super Admin strictly blocked from copy-day
+        $this->actingAs($superAdmin)->post('/admin/timetable/copy-day', [
+            'source_day' => 'Saturday',
+            'target_days' => ['Tuesday'],
+        ])->assertForbidden();
     }
 }

@@ -120,6 +120,7 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::get('/timetable/teacher/{employee}', [TimetableController::class, 'adminTeacher'])->name('timetable.teacher');
     Route::post('/timetable', [TimetableController::class, 'store'])->middleware('role:admin')->name('timetable.store');
     Route::post('/timetable/bulk-import', [TimetableController::class, 'bulkStore'])->middleware('role:admin')->name('timetable.bulk-import');
+    Route::post('/timetable/copy-day', [TimetableController::class, 'copyDay'])->middleware('role:admin')->name('timetable.copy-day');
     Route::delete('/timetable/{timetable}', [TimetableController::class, 'destroy'])->middleware('role:admin')->name('timetable.destroy');
 
     // Exams, Marks Approval & Publishing
