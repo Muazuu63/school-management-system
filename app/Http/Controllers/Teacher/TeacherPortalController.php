@@ -34,6 +34,9 @@ class TeacherPortalController extends Controller
     public function subjects(Request $request): View
     {
         $teacher = $this->teacher($request);
+        $assignedSections = $this->assignedSections($teacher);
+        $sectionsByClass = $assignedSections->groupBy('school_class_id');
+
         $assignments = $teacher
             ? $teacher->assignments()->with(['schoolClass:id,name', 'section:id,name', 'subject'])->get()
             : collect();
@@ -41,7 +44,7 @@ class TeacherPortalController extends Controller
         $specificSubjectIds = $assignments->pluck('subject_id')->filter()->unique();
         $classTeacherClassIds = $assignments->where('is_class_teacher', true)->pluck('school_class_id')->unique();
 
-        $subjects = ($specificSubjectIds->isNotEmpty() || $classTeacherClassIds->isNotEmpty())
+        $allSubjects = ($specificSubjectIds->isNotEmpty() || $classTeacherClassIds->isNotEmpty())
             ? Subject::query()
                 ->with('schoolClass:id,name')
                 ->where(function ($q) use ($specificSubjectIds, $classTeacherClassIds) {
@@ -57,9 +60,28 @@ class TeacherPortalController extends Controller
                 ->get()
             : collect();
 
-        $sectionsByClass = $this->assignedSections($teacher)->groupBy('school_class_id');
+        // Build unique class cards (from assigned sections or assigned subjects)
+        $classes = $assignedSections->pluck('schoolClass')
+            ->merge($allSubjects->pluck('schoolClass'))
+            ->filter()
+            ->unique('id')
+            ->sortBy('sort_order')
+            ->values();
+
+        $subjectsCountByClass = $allSubjects->groupBy('school_class_id')->map->count();
+
+        $selectedClassId = $request->integer('class_id') ?: null;
+        if ($selectedClassId) {
+            abort_unless($classes->contains('id', $selectedClassId), 403, 'You are not assigned to this class.');
+        }
+
+        $selectedClass = $selectedClassId ? $classes->firstWhere('id', $selectedClassId) : null;
+        $subjects = $selectedClass ? $allSubjects->where('school_class_id', $selectedClass->id)->values() : collect();
 
         return view('teacher.subjects', [
+            'classes' => $classes,
+            'subjectsCountByClass' => $subjectsCountByClass,
+            'selectedClass' => $selectedClass,
             'subjects' => $subjects,
             'sectionsByClass' => $sectionsByClass,
         ]);
@@ -155,21 +177,26 @@ class TeacherPortalController extends Controller
     public function students(Request $request): View
     {
         $teacher = $this->teacher($request);
-        $sections = $this->assignedSections($teacher);
+        $sections = $this->assignedSections($teacher)
+            ->loadCount(['students' => fn ($q) => $q->where('status', 'active')]);
         $sectionIds = $sections->pluck('id');
         $selectedSectionId = $request->integer('section_id') ?: null;
+        $searchTerm = trim($request->string('q')->toString());
 
         if ($selectedSectionId) {
             abort_unless($sectionIds->contains($selectedSectionId), 403, 'You are not assigned to this class section.');
         }
 
-        $students = $sectionIds->isNotEmpty()
+        $selectedSection = $selectedSectionId ? $sections->firstWhere('id', $selectedSectionId) : null;
+        $showStudents = $selectedSection !== null || $searchTerm !== '';
+
+        $students = ($showStudents && $sectionIds->isNotEmpty())
             ? Student::query()
                 ->with(['user:id,name', 'schoolClass:id,name', 'section:id,name'])
                 ->whereIn('section_id', $selectedSectionId ? [$selectedSectionId] : $sectionIds)
                 ->where('status', 'active')
-                ->when($request->filled('q'), function ($query) use ($request) {
-                    $term = '%'.trim($request->string('q')->toString()).'%';
+                ->when($searchTerm !== '', function ($query) use ($searchTerm) {
+                    $term = '%'.$searchTerm.'%';
                     $query->where(function ($q) use ($term) {
                         $q->where('student_no', 'like', $term)
                             ->orWhere('guardian_phone', 'like', $term)
@@ -179,7 +206,7 @@ class TeacherPortalController extends Controller
                 ->orderBy('school_class_id')
                 ->orderBy('section_id')
                 ->orderBy('roll')
-                ->paginate(25)
+                ->paginate(100)
                 ->withQueryString()
             : collect();
 
@@ -188,6 +215,9 @@ class TeacherPortalController extends Controller
         return view('teacher.students', [
             'sections' => $sections,
             'selectedSectionId' => $selectedSectionId,
+            'selectedSection' => $selectedSection,
+            'showStudents' => $showStudents,
+            'searchTerm' => $searchTerm,
             'students' => $students,
             'latestExam' => $latestExam,
         ]);

@@ -81,6 +81,11 @@ class ClassAndSubjectEditTest extends TestCase
 
         $this->actingAs($teacher)->get('/teacher/subjects')
             ->assertOk()
+            ->assertSee('Select a Class to View Subjects')
+            ->assertSee($assigned->schoolClass->name);
+
+        $this->actingAs($teacher)->get("/teacher/subjects?class_id={$assigned->school_class_id}")
+            ->assertOk()
             ->assertSee($assigned->name)
             ->assertSee('Update Subject Details');
 

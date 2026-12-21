@@ -25,7 +25,13 @@ class TeacherPortalPagesTest extends TestCase
         $exam = Exam::query()->firstOrFail();
 
         $this->actingAs($teacher)->get('/teacher/classes')->assertOk()->assertSee('Class 6 – A');
-        $this->actingAs($teacher)->get('/teacher/subjects')->assertOk()->assertSee('Mathematics');
+        $this->actingAs($teacher)->get('/teacher/subjects')
+            ->assertOk()
+            ->assertSee('Select a Class to View Subjects')
+            ->assertSee('Class 6');
+        $this->actingAs($teacher)->get("/teacher/subjects?class_id={$sec6A->school_class_id}")
+            ->assertOk()
+            ->assertSee('Mathematics');
         $this->actingAs($teacher)->get('/teacher/attendance/report?section_id='.$sec6A->id.'&month='.now()->format('Y-m'))
             ->assertOk()
             ->assertSee('Attendance Report')
@@ -35,10 +41,18 @@ class TeacherPortalPagesTest extends TestCase
             ->assertOk()
             ->assertSee('Ayaan Karim')
             ->assertSee('View Card');
+        // Step 1: Student List first shows assigned Class names (not full student table yet)
         $this->actingAs($teacher)->get('/teacher/students')
             ->assertOk()
-            ->assertSee('Ayaan Karim')
+            ->assertSee('Select a Class to View Students')
+            ->assertSee('Class 6 – A')
             ->assertDontSee('Mehedi Hasan'); // Mehedi is in unassigned Class 6 – B
+
+        // Step 2: Clicking a class shows that class's students
+        $this->actingAs($teacher)->get('/teacher/students?section_id='.$sec6A->id)
+            ->assertOk()
+            ->assertSee('Ayaan Karim')
+            ->assertDontSee('Mehedi Hasan');
     }
 
     public function test_teacher_is_blocked_from_unassigned_section_reports_and_students(): void
