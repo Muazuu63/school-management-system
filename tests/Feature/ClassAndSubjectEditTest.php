@@ -276,7 +276,7 @@ class ClassAndSubjectEditTest extends TestCase
         $this->actingAs($teacher)->get("/teacher/subjects?class_id={$assignedClass->id}")
             ->assertOk()
             ->assertSee('Bangla Grammar')
-            ->assertSee('+ Add Subject');
+            ->assertSee('+ Bulk Import Subjects');
 
         // Unassigned class blocked
         $this->actingAs($teacher)->post('/teacher/subjects', [
@@ -284,6 +284,39 @@ class ClassAndSubjectEditTest extends TestCase
             'name' => 'Unauthorized',
             'full_marks' => 100,
             'pass_marks' => 33,
+        ])->assertForbidden();
+    }
+
+    public function test_teacher_can_bulk_import_subjects_at_once_and_is_blocked_from_unassigned_class(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $assignedClass = $teacher->employee->assignments()->firstOrFail()->schoolClass;
+        $unassignedClass = SchoolClass::query()->create(['name' => 'Class 11', 'numeric_level' => 11, 'sort_order' => 11]);
+
+        $this->actingAs($teacher)->get('/teacher/subjects')
+            ->assertOk()
+            ->assertSee('+ Bulk Import Subjects');
+
+        $this->actingAs($teacher)->post('/teacher/subjects/bulk-import', [
+            'school_class_id' => $assignedClass->id,
+            'subjects' => [
+                ['name' => 'Bangla 1st Paper', 'code' => '', 'full_marks' => 100, 'pass_marks' => 33],
+                ['name' => 'ICT', 'code' => 'ICT-B1', 'full_marks' => 50, 'pass_marks' => 17],
+                ['name' => 'Islam & Moral Education', 'code' => '', 'full_marks' => 100, 'pass_marks' => 33],
+            ],
+        ])->assertRedirect(route('teacher.subjects', ['class_id' => $assignedClass->id]))
+            ->assertSessionHas('ok');
+
+        $this->assertDatabaseHas('subjects', ['school_class_id' => $assignedClass->id, 'name' => 'Bangla 1st Paper']);
+        $this->assertDatabaseHas('subjects', ['school_class_id' => $assignedClass->id, 'code' => 'ICT-B1', 'full_marks' => 50]);
+        $this->assertDatabaseHas('subjects', ['school_class_id' => $assignedClass->id, 'name' => 'Islam & Moral Education']);
+
+        // Blocked on unassigned class
+        $this->actingAs($teacher)->post('/teacher/subjects/bulk-import', [
+            'school_class_id' => $unassignedClass->id,
+            'subjects' => [
+                ['name' => 'Blocked', 'code' => '', 'full_marks' => 100, 'pass_marks' => 33],
+            ],
         ])->assertForbidden();
     }
 }

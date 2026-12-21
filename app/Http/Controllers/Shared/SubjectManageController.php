@@ -8,6 +8,7 @@ use App\Models\SchoolClass;
 use App\Models\Subject;
 use App\Models\TeacherAssignment;
 use App\Services\AuditLogService;
+use App\Services\DataBackupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -107,6 +108,148 @@ class SubjectManageController extends Controller
         });
 
         return back()->with('ok', "Subject added to {$schoolClass->name}: {$subject->name} ({$subject->code}).");
+    }
+
+    public function bulkStore(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($user->hasRole('super_admin'), 403, 'Super Admin has read-only access.');
+        abort_unless($user->hasRole('admin', 'teacher'), 403);
+
+        $data = $request->validate([
+            'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
+            'subjects' => ['required', 'array', 'min:1'],
+            'subjects.*.name' => ['required', 'string', 'max:80'],
+            'subjects.*.code' => ['nullable', 'string', 'max:30'],
+            'subjects.*.full_marks' => ['required', 'numeric', 'min:1', 'max:1000'],
+            'subjects.*.pass_marks' => ['required', 'numeric', 'min:0', 'max:1000'],
+        ]);
+
+        $schoolClass = SchoolClass::query()->findOrFail($data['school_class_id']);
+        $teacher = $user->hasRole('teacher') ? $user->employee : null;
+
+        if ($user->hasRole('teacher')) {
+            abort_unless($teacher, 403, 'Teacher profile not found.');
+            $isAssignedClass = $teacher->assignments()
+                ->where('school_class_id', $schoolClass->id)
+                ->exists();
+            abort_unless($isAssignedClass, 403, 'You are not assigned to this class.');
+        }
+
+        // Guard pass_marks <= full_marks
+        foreach ($data['subjects'] as $row) {
+            if ((float) $row['pass_marks'] > (float) $row['full_marks']) {
+                return back()->with('error', "Pass marks cannot exceed full marks for \"{$row['name']}\".");
+            }
+        }
+
+        $created = 0;
+        $updated = 0;
+
+        DB::transaction(function () use ($schoolClass, $data, $teacher, &$created, &$updated) {
+            $year = AcademicYear::current();
+            $sectionIds = $teacher
+                ? $teacher->assignments()->where('school_class_id', $schoolClass->id)->pluck('section_id')->unique()
+                : collect();
+
+            foreach ($data['subjects'] as $row) {
+                $name = trim($row['name']);
+                if ($name === '') {
+                    continue;
+                }
+
+                $rawCode = strtoupper(trim((string) ($row['code'] ?? '')));
+                $fullMarks = (float) $row['full_marks'];
+                $passMarks = (float) $row['pass_marks'];
+
+                // Check existing by exact code (if given) or case-insensitive name in same class
+                $existing = null;
+                if ($rawCode !== '') {
+                    $existing = Subject::query()
+                        ->where('school_class_id', $schoolClass->id)
+                        ->whereRaw('UPPER(code) = ?', [$rawCode])
+                        ->first();
+                }
+                if (! $existing) {
+                    $existing = Subject::query()
+                        ->where('school_class_id', $schoolClass->id)
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+                        ->first();
+                }
+
+                if ($existing) {
+                    $existing->update([
+                        'name' => $name,
+                        'code' => $rawCode !== '' ? $rawCode : $existing->code,
+                        'full_marks' => $fullMarks,
+                        'pass_marks' => $passMarks,
+                    ]);
+                    $subject = $existing;
+                    $updated++;
+                } else {
+                    if ($rawCode !== '') {
+                        $code = $rawCode;
+                    } else {
+                        $base = strtoupper(Str::slug(Str::limit($name, 6, ''), ''));
+                        $base = $base !== '' ? $base : 'SUB';
+                        $suffix = $schoolClass->numeric_level ?: $schoolClass->id;
+                        $code = "{$base}-{$suffix}";
+                        $counter = 2;
+                        while (Subject::query()->where('school_class_id', $schoolClass->id)->whereRaw('UPPER(code) = ?', [strtoupper($code)])->exists()) {
+                            $code = "{$base}-{$suffix}-{$counter}";
+                            $counter++;
+                        }
+                    }
+
+                    $subject = Subject::query()->create([
+                        'school_class_id' => $schoolClass->id,
+                        'name' => $name,
+                        'code' => $code,
+                        'full_marks' => $fullMarks,
+                        'pass_marks' => $passMarks,
+                    ]);
+                    $created++;
+                }
+
+                // Ensure teacher is assigned to this subject in their sections for this class
+                if ($teacher && $year) {
+                    foreach ($sectionIds as $sectionId) {
+                        $alreadyAssigned = TeacherAssignment::query()
+                            ->where('employee_id', $teacher->id)
+                            ->where('school_class_id', $schoolClass->id)
+                            ->where('section_id', $sectionId)
+                            ->where('subject_id', $subject->id)
+                            ->exists();
+
+                        if (! $alreadyAssigned) {
+                            TeacherAssignment::query()->create([
+                                'academic_year_id' => $year->id,
+                                'employee_id' => $teacher->id,
+                                'school_class_id' => $schoolClass->id,
+                                'section_id' => $sectionId,
+                                'subject_id' => $subject->id,
+                                'is_class_teacher' => false,
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            AuditLogService::record(
+                'subjects.bulk_imported',
+                'SchoolClass',
+                $schoolClass->id,
+                "Bulk imported subjects into {$schoolClass->name}: {$created} new, {$updated} updated."
+            );
+        });
+
+        DataBackupService::snapshotSafe('subjects_bulk_imported');
+
+        $targetRoute = $user->hasRole('teacher') ? 'teacher.subjects' : 'admin.academics';
+
+        return redirect()
+            ->route($targetRoute, $user->hasRole('teacher') ? ['class_id' => $schoolClass->id] : [])
+            ->with('ok', "{$schoolClass->name}: {$created} new subject(s) added, {$updated} updated.");
     }
 
     public function update(Request $request, Subject $subject): RedirectResponse
