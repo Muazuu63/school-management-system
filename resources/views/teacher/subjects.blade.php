@@ -353,7 +353,7 @@
 
     <!-- 2-Step Bulk Import Subjects Modal -->
     <div x-show="bulkOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="closeBulk()">
-        <div @click.outside="closeBulk()" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div @click.outside="closeBulk()" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
             <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
                 <div>
                     <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600" x-text="bulkStep === 1 ? 'Step 1 of 2 · Class & Raw Subject List' : 'Step 2 of 2 · Review, Edit & Save Subjects'"></div>
@@ -421,15 +421,15 @@
                         Duplicate subject name(s): <span x-text="duplicateNames().join(', ')"></span>
                     </div>
 
-                    <div class="border border-gray-200 rounded-xl overflow-hidden">
+                    <div class="border border-gray-200 rounded-xl overflow-x-auto">
                         <table class="w-full text-sm">
                             <thead class="bg-gray-50 text-xs uppercase text-gray-500 border-b border-gray-200">
                                 <tr>
-                                    <th class="px-2.5 py-2 text-center w-12">Serial</th>
+                                    <th class="px-2.5 py-2 text-center w-14">Serial</th>
                                     <th class="px-2.5 py-2 text-left">Subject Name *</th>
                                     <th class="px-2.5 py-2 text-left w-28">Code (Opt)</th>
-                                    <th class="px-2.5 py-2 text-left w-20">Full *</th>
-                                    <th class="px-2.5 py-2 text-left w-20">Pass *</th>
+                                    <th class="px-2.5 py-2 text-center w-24">Full *</th>
+                                    <th class="px-2.5 py-2 text-center w-24">Pass *</th>
                                     <th class="px-2 py-2 w-8"></th>
                                 </tr>
                             </thead>
@@ -443,11 +443,11 @@
                                         <td class="px-2.5 py-2">
                                             <input type="text" :name="'subjects[' + idx + '][code]'" x-model="row.code" maxlength="30" placeholder="Auto" class="erp-input py-1.5 text-xs font-mono uppercase">
                                         </td>
-                                        <td class="px-2.5 py-2">
-                                            <input type="number" :name="'subjects[' + idx + '][full_marks]'" x-model="row.full_marks" required min="1" max="1000" step="0.5" class="erp-input py-1.5 text-xs">
+                                        <td class="px-2 py-2">
+                                            <input type="number" :name="'subjects[' + idx + '][full_marks]'" x-model="row.full_marks" required min="1" max="1000" step="0.5" class="erp-input py-1.5 px-2 text-xs text-center min-w-[82px]">
                                         </td>
-                                        <td class="px-2.5 py-2">
-                                            <input type="number" :name="'subjects[' + idx + '][pass_marks]'" x-model="row.pass_marks" required min="0" max="1000" step="0.5" class="erp-input py-1.5 text-xs">
+                                        <td class="px-2 py-2">
+                                            <input type="number" :name="'subjects[' + idx + '][pass_marks]'" x-model="row.pass_marks" required min="0" max="1000" step="0.5" class="erp-input py-1.5 px-2 text-xs text-center min-w-[82px]">
                                         </td>
                                         <td class="px-2 py-2 text-center">
                                             <button type="button" @click="removeRow(idx)" class="text-rose-500 hover:text-rose-700 font-bold text-sm" title="Remove row">×</button>
