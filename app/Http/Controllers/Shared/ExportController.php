@@ -14,6 +14,7 @@ use App\Models\Subject;
 use App\Services\ResultCalculatorService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\View\View;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -23,7 +24,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExportController extends Controller
 {
-    public function attendanceExcel(Request $request): StreamedResponse
+    public function attendanceExcel(Request $request): StreamedResponse|View
     {
         $data = $request->validate([
             'section_id' => ['required', 'exists:sections,id'],
@@ -35,38 +36,44 @@ class ExportController extends Controller
 
         $month = $data['month'] ?? null;
         $label = $section->name === 'None' ? $section->schoolClass->name : "{$section->schoolClass->name} - {$section->name}";
+        $schoolName = Setting::getValue('school_name', 'EduCore School');
+        $periodLabel = $month ? 'Month: '.date('F Y', strtotime($month.'-01')) : 'All Recorded Dates';
 
-        $students = Student::query()
-            ->with('user:id,name')
-            ->where('section_id', $section->id)
-            ->where('status', 'active')
-            ->orderBy('roll')
-            ->get();
+        $exportData = $this->buildAttendanceExportData($section, $month);
+        $dates = $exportData['dates'];
+        $rows = $exportData['rows'];
+        $totals = $exportData['totals'];
 
-        $attQuery = Attendance::query()->where('section_id', $section->id);
-        if ($month) {
-            [$y, $m] = explode('-', $month);
-            $attQuery->whereYear('date', (int) $y)->whereMonth('date', (int) $m);
-        }
-        $records = $attQuery->orderBy('date')->get();
+        // Show preview first unless ?download=1 is passed
+        if (! $request->boolean('download')) {
+            $isTeacher = $request->user()->hasRole('teacher');
+            $exportRoute = $isTeacher ? 'teacher.exports.attendance' : 'admin.exports.attendance';
+            $backRoute = $isTeacher ? 'teacher.attendance' : 'admin.attendance';
 
-        $dates = $records
-            ->map(fn ($r) => $r->date->toDateString())
-            ->unique()
-            ->sort()
-            ->values();
+            $downloadParams = array_filter([
+                'section_id' => $section->id,
+                'month' => $month,
+                'download' => 1,
+            ]);
 
-        $matrix = [];
-        foreach ($records as $r) {
-            $matrix[$r->student_id][$r->date->toDateString()] = $r->status;
+            return view('shared.attendance-export-preview', [
+                'schoolName' => $schoolName,
+                'section' => $section,
+                'label' => $label,
+                'month' => $month,
+                'periodLabel' => $periodLabel,
+                'dates' => $dates,
+                'rows' => $rows,
+                'totals' => $totals,
+                'exportRoute' => $exportRoute,
+                'backRoute' => $backRoute,
+                'downloadUrl' => route($exportRoute, $downloadParams),
+            ]);
         }
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Attendance');
-
-        $schoolName = Setting::getValue('school_name', 'EduCore School');
-        $periodLabel = $month ? "Month: {$month}" : 'All Recorded Dates';
 
         // Headers
         $headers = ['Serial No', 'Student Name', 'Student ID'];
@@ -93,30 +100,19 @@ class ExportController extends Controller
         }
         $this->styleHeaderRow($sheet, "A{$headerRow}:{$lastCol}{$headerRow}");
 
-        $statusShort = ['present' => 'P', 'absent' => 'A', 'late' => 'L', 'leave' => 'Lv'];
         $rowNum = $headerRow + 1;
-        foreach ($students as $i => $st) {
-            $sheet->setCellValue("A{$rowNum}", $i + 1);
-            $sheet->setCellValueExplicit("B{$rowNum}", $st->user->name, DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("C{$rowNum}", $st->student_no, DataType::TYPE_STRING);
+        foreach ($rows as $row) {
+            $sheet->setCellValue("A{$rowNum}", $row['serial']);
+            $sheet->setCellValueExplicit("B{$rowNum}", $row['name'], DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("C{$rowNum}", $row['student_no'], DataType::TYPE_STRING);
 
-            $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0];
             $colIdx = 4;
             foreach ($dates as $d) {
-                $status = $matrix[$st->id][$d] ?? null;
                 $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx++);
-                if ($status) {
-                    $sheet->setCellValue("{$col}{$rowNum}", $statusShort[$status] ?? $status);
-                    $counts[$status]++;
-                } else {
-                    $sheet->setCellValue("{$col}{$rowNum}", '-');
-                }
+                $sheet->setCellValue("{$col}{$rowNum}", $row['cells'][$d]['short']);
             }
 
-            $totalDays = array_sum($counts);
-            $percent = $totalDays > 0 ? round((($counts['present'] + $counts['late']) / $totalDays) * 100, 1) : 0;
-
-            foreach ([$counts['present'], $counts['absent'], $counts['late'], $counts['leave'], $totalDays, "{$percent}%"] as $summaryVal) {
+            foreach ([$row['present'], $row['absent'], $row['late'], $row['leave'], $row['total_days'], "{$row['percent']}%"] as $summaryVal) {
                 $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx++);
                 $sheet->setCellValue("{$col}{$rowNum}", $summaryVal);
             }
@@ -129,6 +125,84 @@ class ExportController extends Controller
         $fileName = 'attendance_'.Str::slug($label).($month ? "_{$month}" : '_all').'.xlsx';
 
         return $this->streamSpreadsheet($spreadsheet, $fileName);
+    }
+
+    /**
+     * Build the exact cell matrix and summary stats shared by both Preview and .xlsx download.
+     */
+    private function buildAttendanceExportData(Section $section, ?string $month): array
+    {
+        $students = Student::query()
+            ->with('user:id,name')
+            ->where('section_id', $section->id)
+            ->where('status', 'active')
+            ->orderBy('roll')
+            ->get();
+
+        $attQuery = Attendance::query()->where('section_id', $section->id);
+        if ($month) {
+            [$y, $m] = explode('-', $month);
+            $attQuery->whereYear('date', (int) $y)->whereMonth('date', (int) $m);
+        }
+        $records = $attQuery->orderBy('date')->orderBy('attendance_time')->get();
+
+        $dates = $records
+            ->map(fn ($r) => $r->date->toDateString())
+            ->unique()
+            ->sort()
+            ->values();
+
+        $matrix = [];
+        foreach ($records as $r) {
+            $matrix[$r->student_id][$r->date->toDateString()] = $r->status;
+        }
+
+        $statusShort = ['present' => 'P', 'absent' => 'A', 'late' => 'L', 'leave' => 'Lv'];
+        $rows = [];
+        $totals = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0, 'total_marks' => 0];
+
+        foreach ($students as $i => $st) {
+            $counts = ['present' => 0, 'absent' => 0, 'late' => 0, 'leave' => 0];
+            $cells = [];
+
+            foreach ($dates as $d) {
+                $status = $matrix[$st->id][$d] ?? null;
+                if ($status) {
+                    $counts[$status]++;
+                    $totals[$status]++;
+                    $cells[$d] = ['status' => $status, 'short' => $statusShort[$status] ?? $status];
+                } else {
+                    $cells[$d] = ['status' => null, 'short' => '-'];
+                }
+            }
+
+            $totalDays = array_sum($counts);
+            $totals['total_marks'] += $totalDays;
+            $percent = $totalDays > 0 ? round((($counts['present'] + $counts['late']) / $totalDays) * 100, 1) : 0;
+
+            $rows[] = [
+                'serial' => $i + 1,
+                'name' => $st->user->name,
+                'student_no' => $st->student_no,
+                'cells' => $cells,
+                'present' => $counts['present'],
+                'absent' => $counts['absent'],
+                'late' => $counts['late'],
+                'leave' => $counts['leave'],
+                'total_days' => $totalDays,
+                'percent' => $percent,
+            ];
+        }
+
+        $totals['avg_percent'] = $totals['total_marks'] > 0
+            ? round((($totals['present'] + $totals['late']) / $totals['total_marks']) * 100, 1)
+            : 0;
+
+        return [
+            'dates' => $dates,
+            'rows' => $rows,
+            'totals' => $totals,
+        ];
     }
 
     public function subjectMarksExcel(Request $request, ResultCalculatorService $calculator): StreamedResponse

@@ -27,7 +27,15 @@ class ExportsAndResultCardTest extends TestCase
         $exam = Exam::query()->firstOrFail();
         $math = Subject::query()->where('code', 'MATH-6')->firstOrFail();
 
-        $attResp = $this->actingAs($teacher)->get("/teacher/exports/attendance?section_id={$sec6A->id}");
+        // Without ?download=1: shows full Excel preview page first
+        $attPreview = $this->actingAs($teacher)->get("/teacher/exports/attendance?section_id={$sec6A->id}");
+        $attPreview->assertOk()
+            ->assertSee('Total Attendance Sheet')
+            ->assertSee('Download Excel (.xlsx)')
+            ->assertSee('download=1', false);
+
+        // With ?download=1: streams actual .xlsx file
+        $attResp = $this->actingAs($teacher)->get("/teacher/exports/attendance?section_id={$sec6A->id}&download=1");
         $attResp->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $attResp->headers->get('content-type'));
 
