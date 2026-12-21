@@ -127,7 +127,7 @@
         },
         copyDayForFull(targetDay) {
             if (this.fullRows.length === 0) return;
-            const srcDay = this.fullRows[this.fullRows.length - 1].day_of_week;
+            const srcDay = this.fullRows[0].day_of_week;
             const srcRows = this.fullRows.filter(r => r.day_of_week === srcDay);
             srcRows.forEach((r, idx) => {
                 this.fullRows.push({
@@ -140,6 +140,30 @@
                     room: r.room,
                 });
             });
+        },
+        copyFirstDayToAllDays() {
+            if (this.fullRows.length === 0) return;
+            const srcDay = this.fullRows[0].day_of_week;
+            const srcRows = this.fullRows.filter(r => r.day_of_week === srcDay);
+            if (srcRows.length === 0) return;
+            const existingDays = new Set(this.fullRows.map(r => r.day_of_week));
+            this.days.forEach(targetDay => {
+                if (targetDay === srcDay || existingDays.has(targetDay)) return;
+                srcRows.forEach((r, idx) => {
+                    this.fullRows.push({
+                        uid: Date.now() + idx + Math.random(),
+                        day_of_week: targetDay,
+                        start_time: r.start_time,
+                        end_time: r.end_time,
+                        subject_id: r.subject_id,
+                        employee_id: r.employee_id,
+                        room: r.room,
+                    });
+                });
+            });
+        },
+        setAllFullRowsToDay(dayName) {
+            this.fullRows.forEach(r => { r.day_of_week = dayName; });
         },
 
         // ===== Raw Data Parser =====
@@ -438,12 +462,25 @@
                                 </div>
                             </div>
 
-                            <!-- Copy last day helper -->
-                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                                <span class="text-gray-500 font-semibold mr-1">Quick copy last day to:</span>
-                                <template x-for="d in days" :key="d">
-                                    <button type="button" @click="copyDayForFull(d)" class="px-2 py-0.5 rounded-md bg-gray-100 hover:bg-amber-100 text-gray-700 hover:text-amber-800 font-medium transition" x-text="'+ ' + d.slice(0,3)"></button>
-                                </template>
+                            <!-- Copy helpers -->
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-gray-500 font-semibold mr-1">1-Click Copy:</span>
+                                    <button type="button" @click="copyFirstDayToAllDays()"
+                                            class="px-3 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-500 shadow-sm transition">
+                                        Copy <span x-text="fullRows[0]?.day_of_week || 'Saturday'"></span> → All Days (Sat–Thu)
+                                    </button>
+                                    <button type="button" @click="setAllFullRowsToDay(days[0] || 'Saturday')"
+                                            class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium transition">
+                                        Set All Rows = <span x-text="days[0] || 'Saturday'"></span>
+                                    </button>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <span class="text-gray-400 mr-1">Or add day:</span>
+                                    <template x-for="d in days" :key="d">
+                                        <button type="button" @click="copyDayForFull(d)" class="px-2 py-0.5 rounded-md bg-gray-100 hover:bg-amber-100 text-gray-700 hover:text-amber-800 font-medium transition" x-text="'+ ' + d.slice(0,3)"></button>
+                                    </template>
+                                </div>
                             </div>
 
                             <div class="border border-gray-200 rounded-xl overflow-x-auto">
