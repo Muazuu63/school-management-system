@@ -25,7 +25,9 @@
         $defaultSecId = (string) (old('section_id') ?? $selectedSectionId ?? $sections->first()?->id ?? '');
     @endphp
 
-    <div x-data="{
+    <script>
+        window.routineManager = function () {
+            return {
         // Shared lookups
         days: @js($days),
         sectionClassMap: @js($sections->pluck('school_class_id', 'id')),
@@ -348,7 +350,7 @@
             this.rawStep = 2;
         },
         addRawRow() {
-            const secId = this.rawSecId || String(Object.keys(this.sectionLabelMap)[0] || '');
+            const secId = this.rawSecId || @js($defaultSecId);
             const subs = this.subjectsFor(secId);
             const last = this.rawRows[this.rawRows.length - 1];
             this.rawRows.push({
@@ -366,7 +368,11 @@
         removeRawRow(idx) {
             this.rawRows.splice(idx, 1);
         }
-    }" class="space-y-4">
+            };
+        };
+    </script>
+
+    <div x-data="routineManager()" class="space-y-4">
         <div class="erp-card p-4 flex flex-wrap justify-between items-center gap-3">
             <form method="GET" class="flex flex-wrap items-center gap-2">
                 <label class="text-xs font-semibold text-gray-500 uppercase">Filter Class:</label>
