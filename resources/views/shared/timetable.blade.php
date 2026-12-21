@@ -240,73 +240,84 @@
                 let teacherToken = '';
                 let room = this.rawDefaultRoom || '';
 
-                // Pattern A: &quot;Class 1: 7:00–7:40 — English&quot; or &quot;Class 1: 07:00-07:40 — English | Teacher | Room&quot;
-                const classFirstMatch = line.match(/^((?:class|ক্লাস)\s*\d{1,2}(?:\s*[-–—]\s*[A-Za-z0-9]+)?)\s*[:|,\-–—]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—to]+\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*(?:[—–\-|,]+|\s+)\s*(.+)$/i);
+                // Split by | , tab, em-dash/en-dash/hyphen with surrounding spaces, or leading "Class N:"
+                const normalized = line.replace(/^((?:class|ক্লাস)\s*\d{1,2}(?:\s*[-–—]\s*[A-Za-z0-9]+)?)\s*:\s*/i, '$1 | ');
+                let parts = normalized.split(/[\t|,]+|\s+[—–\-]+\s+/).map(p => p.trim()).filter(Boolean);
 
-                if (classFirstMatch) {
-                    const matchedSec = this.matchSectionId(classFirstMatch[1]);
-                    if (matchedSec) rowSecId = matchedSec;
-                    start = this.normalizeTime(classFirstMatch[2]);
-                    end = this.normalizeTime(classFirstMatch[3]);
-                    const restParts = classFirstMatch[4].split(/[\t|,]+|\s+[—–]\s+/).map(p => p.trim()).filter(Boolean);
-                    subToken = restParts[0] || '';
-                    teacherToken = restParts[1] || '';
-                    if (restParts[2]) room = restParts[2];
-                } else {
-                    // Pattern B: &quot;Sunday | 09:00-09:45 | Bangla | Farzana Akter | 101&quot; (with optional commas/tabs/spaces)
-                    let parts = line.split(/[\t|,]+|\s+[—–]\s+/).map(p => p.trim()).filter(Boolean);
-                    if (parts.length === 1) {
-                        const spaceMatch = line.match(/^(\S+)\s+(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?\s*[-–—]\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s+(.+)$/i);
-                        if (spaceMatch) {
-                            parts = [spaceMatch[1], spaceMatch[2], spaceMatch[3]];
-                        }
+                // Fallback: single-string space-separated formats like "Sunday 09:00-09:45 Bangla"
+                if (parts.length === 1) {
+                    const spaceMatch = normalized.match(/^(\S+)\s+(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?\s*[-–—]\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s+(.+)$/i);
+                    if (spaceMatch) {
+                        parts = [spaceMatch[1], spaceMatch[2], spaceMatch[3]];
                     }
+                }
 
-                    if (parts.length >= 2) {
-                        let cursor = 0;
-                        const maybeDay = this.normalizeDay(parts[0]);
-                        if (maybeDay) {
-                            day = maybeDay;
-                            lastDay = maybeDay;
-                            cursor = 1;
-                        } else {
-                            const maybeSec = this.matchSectionId(parts[0]);
-                            if (maybeSec && /^(class|ক্লাস)\b/i.test(parts[0])) {
-                                rowSecId = maybeSec;
-                                cursor = 1;
-                            }
-                        }
+                // Order-independent smart token classification
+                const remaining = [];
+                for (let i = 0; i < parts.length; i++) {
+                    const token = parts[i].trim();
+                    if (!token) continue;
 
-                        const timePart = parts[cursor] || '';
-                        const rangeMatch = timePart.match(/^(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)$/i);
+                    // 1) Time range (e.g. "7:00–7:40" or "09:00 AM - 09:45 AM")
+                    if (!start || !end) {
+                        const rangeMatch = token.match(/^(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—to]+\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)$/i);
                         if (rangeMatch) {
-                            start = this.normalizeTime(rangeMatch[1]);
-                            end = this.normalizeTime(rangeMatch[2]);
-                            cursor++;
-                        } else {
-                            const s = this.normalizeTime(timePart);
-                            const e = this.normalizeTime(parts[cursor + 1] || '');
+                            const s = this.normalizeTime(rangeMatch[1]);
+                            const e = this.normalizeTime(rangeMatch[2]);
                             if (s && e) {
                                 start = s;
                                 end = e;
-                                cursor += 2;
+                                continue;
                             }
                         }
 
-                        subToken = parts[cursor] || '';
-                        teacherToken = parts[cursor + 1] || '';
-                        if (parts[cursor + 2]) room = parts[cursor + 2];
+                        // Two adjacent single-time tokens (e.g. Excel columns "09:00" | "09:45")
+                        const singleStart = this.normalizeTime(token);
+                        if (singleStart && i + 1 < parts.length) {
+                            const singleEnd = this.normalizeTime(parts[i + 1]);
+                            if (singleEnd) {
+                                start = singleStart;
+                                end = singleEnd;
+                                i++;
+                                continue;
+                            }
+                        }
                     }
+
+                    // 2) Day name (English or Bengali)
+                    if (!day) {
+                        const maybeDay = this.normalizeDay(token);
+                        if (maybeDay) {
+                            day = maybeDay;
+                            lastDay = maybeDay;
+                            continue;
+                        }
+                    }
+
+                    // 3) Class / Section token (e.g. "Class 2", "Class 6 - A", "ক্লাস ২")
+                    if (/^(class|ক্লাস)\s*\d{1,2}/i.test(token)) {
+                        const matchedSec = this.matchSectionId(token);
+                        if (matchedSec) {
+                            rowSecId = matchedSec;
+                            continue;
+                        }
+                    }
+
+                    remaining.push(token);
                 }
+
+                subToken = remaining[0] || '';
+                teacherToken = remaining[1] || '';
+                if (remaining[2]) room = remaining[2];
 
                 if (!start || !end) {
                     skipped.push('Line ' + (idx + 1));
                     return;
                 }
 
-                // Fallback section if still blank
+                // Fallback section in visual sort order (never JS numeric-key order!)
                 if (!rowSecId) {
-                    rowSecId = String(Object.keys(this.sectionLabelMap)[0] || '');
+                    rowSecId = @js($defaultSecId);
                 }
 
                 // Expand across all selected days if line did not explicitly specify a day
