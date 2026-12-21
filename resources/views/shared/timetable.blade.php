@@ -67,18 +67,16 @@
                 this.subId = allowed[0] || '';
             }
         },
-        onFullSectionChange() {
-            const allowed = this.subjectsFor(this.fullSecId).map(s => s.id);
-            this.fullRows.forEach(r => {
-                if (!allowed.includes(String(r.subject_id))) {
-                    r.subject_id = allowed[0] || '';
-                }
-            });
+        onFullRowSectionChange(row) {
+            const allowed = this.subjectsFor(row.section_id).map(s => s.id);
+            if (!allowed.includes(String(row.subject_id))) {
+                row.subject_id = allowed[0] || '';
+            }
         },
         openFullBuilder() {
-            this.fullSecId = this.fullSecId || @js($defaultSecId);
+            const defSec = String(this.fullSecId || @js($defaultSecId));
             if (this.fullRows.length === 0) {
-                const subs = this.subjectsFor(this.fullSecId);
+                const subs = this.subjectsFor(defSec);
                 const defTeacher = String(this.allTeachers[0]?.id || '');
                 const presets = [
                     ['09:00', '09:45'],
@@ -89,6 +87,7 @@
                 ];
                 this.fullRows = presets.map((slot, idx) => ({
                     uid: Date.now() + idx + Math.random(),
+                    section_id: defSec,
                     day_of_week: this.days[0] || 'Saturday',
                     start_time: slot[0],
                     end_time: slot[1],
@@ -101,7 +100,8 @@
         },
         addFullRow() {
             const last = this.fullRows[this.fullRows.length - 1];
-            const subs = this.subjectsFor(this.fullSecId);
+            const secId = String(last?.section_id || this.fullSecId || @js($defaultSecId));
+            const subs = this.subjectsFor(secId);
             let nextStart = '09:00';
             let nextEnd = '09:45';
             if (last && last.end_time) {
@@ -114,6 +114,7 @@
             }
             this.fullRows.push({
                 uid: Date.now() + Math.random(),
+                section_id: secId,
                 day_of_week: last?.day_of_week || this.days[0] || 'Saturday',
                 start_time: nextStart,
                 end_time: nextEnd,
@@ -124,46 +125,6 @@
         },
         removeFullRow(idx) {
             this.fullRows.splice(idx, 1);
-        },
-        copyDayForFull(targetDay) {
-            if (this.fullRows.length === 0) return;
-            const srcDay = this.fullRows[0].day_of_week;
-            const srcRows = this.fullRows.filter(r => r.day_of_week === srcDay);
-            srcRows.forEach((r, idx) => {
-                this.fullRows.push({
-                    uid: Date.now() + idx + Math.random(),
-                    day_of_week: targetDay,
-                    start_time: r.start_time,
-                    end_time: r.end_time,
-                    subject_id: r.subject_id,
-                    employee_id: r.employee_id,
-                    room: r.room,
-                });
-            });
-        },
-        copyFirstDayToAllDays() {
-            if (this.fullRows.length === 0) return;
-            const srcDay = this.fullRows[0].day_of_week;
-            const srcRows = this.fullRows.filter(r => r.day_of_week === srcDay);
-            if (srcRows.length === 0) return;
-            const existingDays = new Set(this.fullRows.map(r => r.day_of_week));
-            this.days.forEach(targetDay => {
-                if (targetDay === srcDay || existingDays.has(targetDay)) return;
-                srcRows.forEach((r, idx) => {
-                    this.fullRows.push({
-                        uid: Date.now() + idx + Math.random(),
-                        day_of_week: targetDay,
-                        start_time: r.start_time,
-                        end_time: r.end_time,
-                        subject_id: r.subject_id,
-                        employee_id: r.employee_id,
-                        room: r.room,
-                    });
-                });
-            });
-        },
-        setAllFullRowsToDay(dayName) {
-            this.fullRows.forEach(r => { r.day_of_week = dayName; });
         },
 
         // ===== Raw Data Parser =====
@@ -439,59 +400,22 @@
 
                     <form action="{{ route('admin.timetable.bulk-import') }}" method="POST" class="flex flex-col flex-1 min-h-0">
                         @csrf
-                        <div class="p-5 space-y-4 overflow-y-auto flex-1">
-                            <div class="flex flex-wrap items-end justify-between gap-3 bg-amber-50/60 ring-1 ring-amber-200 rounded-xl p-3.5">
-                                <div class="flex flex-wrap items-end gap-3">
-                                    <div>
-                                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section *</label>
-                                        <select name="section_id" x-model="fullSecId" @change="onFullSectionChange()" required class="erp-input py-1.5 text-xs min-w-[180px]">
-                                            @foreach($sections as $s)
-                                                <option value="{{ $s->id }}">{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                    <label class="flex items-center gap-2 text-xs text-gray-700 pb-1.5 cursor-pointer">
-                                        <input type="checkbox" name="replace_existing" value="1" x-model="fullReplace" class="accent-rose-600">
-                                        <span><strong>Replace</strong> existing routine for this class</span>
-                                    </label>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <button type="button" @click="addFullRow()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500">
-                                        + Add Period Row
-                                    </button>
-                                </div>
-                            </div>
-
-                            <!-- Copy helpers -->
-                            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="text-gray-500 font-semibold mr-1">1-Click Copy:</span>
-                                    <button type="button" @click="copyFirstDayToAllDays()"
-                                            class="px-3 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-500 shadow-sm transition">
-                                        Copy <span x-text="fullRows[0]?.day_of_week || 'Saturday'"></span> → All Days (Sat–Thu)
-                                    </button>
-                                    <button type="button" @click="setAllFullRowsToDay(days[0] || 'Saturday')"
-                                            class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium transition">
-                                        Set All Rows = <span x-text="days[0] || 'Saturday'"></span>
-                                    </button>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-1">
-                                    <span class="text-gray-400 mr-1">Or add day:</span>
-                                    <template x-for="d in days" :key="d">
-                                        <button type="button" @click="copyDayForFull(d)" class="px-2 py-0.5 rounded-md bg-gray-100 hover:bg-amber-100 text-gray-700 hover:text-amber-800 font-medium transition" x-text="'+ ' + d.slice(0,3)"></button>
-                                    </template>
-                                </div>
+                        <div class="p-5 space-y-3 overflow-y-auto flex-1">
+                            <div class="flex justify-end">
+                                <button type="button" @click="addFullRow()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500">
+                                    + Add Period Row
+                                </button>
                             </div>
 
                             <div class="border border-gray-200 rounded-xl overflow-x-auto">
                                 <table class="w-full text-xs">
                                     <thead class="bg-gray-50 text-gray-500 uppercase border-b border-gray-200">
                                         <tr>
-                                            <th class="px-2.5 py-2 text-center w-10">#</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[125px]">Day *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[120px]">Class *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[120px]">Day *</th>
                                             <th class="px-2.5 py-2 text-left min-w-[110px]">Start *</th>
                                             <th class="px-2.5 py-2 text-left min-w-[110px]">End *</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[170px]">Subject *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[175px]">Subject *</th>
                                             <th class="px-2.5 py-2 text-left min-w-[160px]">Teacher *</th>
                                             <th class="px-2.5 py-2 text-left w-24">Room</th>
                                             <th class="px-2 py-2 w-8"></th>
@@ -500,7 +424,13 @@
                                     <tbody class="divide-y divide-gray-100">
                                         <template x-for="(row, idx) in fullRows" :key="row.uid">
                                             <tr>
-                                                <td class="px-2 py-2 text-center font-bold text-gray-500" x-text="idx + 1"></td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][section_id]'" x-model="row.section_id" @change="onFullRowSectionChange(row)" required class="erp-input py-1.5 text-xs">
+                                                        @foreach($sections as $s)
+                                                            <option value="{{ $s->id }}">{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
                                                 <td class="px-2 py-2">
                                                     <select :name="'periods[' + idx + '][day_of_week]'" x-model="row.day_of_week" required class="erp-input py-1.5 text-xs">
                                                         <template x-for="d in days" :key="d">
@@ -517,7 +447,7 @@
                                                 <td class="px-2 py-2">
                                                     <select :name="'periods[' + idx + '][subject_id]'" x-model="row.subject_id" required class="erp-input py-1.5 text-xs">
                                                         <option value="">Select subject...</option>
-                                                        <template x-for="sub in subjectsFor(fullSecId)" :key="sub.id">
+                                                        <template x-for="sub in subjectsFor(row.section_id)" :key="sub.id">
                                                             <option :value="sub.id" :selected="sub.id === String(row.subject_id)" x-text="sub.name"></option>
                                                         </template>
                                                     </select>
