@@ -841,20 +841,56 @@
         @endif
 @endif
 
+@if($mode !== 'admin')
+    @php
+        $totalWeeklyPeriods = $entries->flatten()->count();
+        $todayName = now()->format('l');
+    @endphp
+    <div class="erp-card p-4 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div>
+            <h2 class="text-sm font-bold text-gray-900">Weekly Schedule Overview</h2>
+            <div class="text-xs text-gray-500 mt-0.5">
+                Total weekly periods: <strong class="text-gray-900">{{ $totalWeeklyPeriods }}</strong>
+                @if(in_array($todayName, $days, true))
+                    · Today is <strong class="text-amber-600">{{ $todayName }}</strong> ({{ $entries->get($todayName, collect())->count() }} class(es))
+                @endif
+            </div>
+        </div>
+        <button type="button" onclick="window.print()" class="erp-btn-secondary text-xs py-2 px-3.5">
+            Print Routine
+        </button>
+    </div>
+@endif
+
 <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4 items-start">
+    @php
+        $todayName = now()->format('l');
+        $classColorPalette = [
+            ['border' => 'border-l-amber-500', 'badge' => 'bg-amber-100 text-amber-900 ring-amber-300', 'time' => 'bg-amber-50 text-amber-900 ring-amber-200'],
+            ['border' => 'border-l-emerald-500', 'badge' => 'bg-emerald-100 text-emerald-900 ring-emerald-300', 'time' => 'bg-emerald-50 text-emerald-900 ring-emerald-200'],
+            ['border' => 'border-l-sky-500', 'badge' => 'bg-sky-100 text-sky-900 ring-sky-300', 'time' => 'bg-sky-50 text-sky-900 ring-sky-200'],
+            ['border' => 'border-l-violet-500', 'badge' => 'bg-violet-100 text-violet-900 ring-violet-300', 'time' => 'bg-violet-50 text-violet-900 ring-violet-200'],
+            ['border' => 'border-l-rose-500', 'badge' => 'bg-rose-100 text-rose-900 ring-rose-300', 'time' => 'bg-rose-50 text-rose-900 ring-rose-200'],
+            ['border' => 'border-l-indigo-500', 'badge' => 'bg-indigo-100 text-indigo-900 ring-indigo-300', 'time' => 'bg-indigo-50 text-indigo-900 ring-indigo-200'],
+        ];
+    @endphp
     @foreach($days as $day)
         @php
+            $isToday = $day === $todayName;
             $dayEntries = $entries->get($day, collect());
             $groupedByTeacher = $mode === 'admin'
                 ? $dayEntries->groupBy(fn ($item) => $item->employee_id)->sortBy(fn ($group) => $group->first()->employee?->user?->name ?? '')
                 : collect();
         @endphp
-        <div class="erp-card p-4">
-            <div class="flex items-center justify-between gap-2 border-b border-gray-100 pb-2 mb-3">
+        <div class="erp-card p-4 {{ $isToday && $mode !== 'admin' ? 'ring-2 ring-amber-400 bg-amber-50/20' : '' }}">
+            <div class="flex items-center justify-between gap-2 border-b {{ $isToday && $mode !== 'admin' ? 'border-amber-200' : 'border-gray-100' }} pb-2.5 mb-3">
                 <div class="flex items-center gap-2 min-w-0">
                     <h3 class="font-bold text-gray-900 text-sm">{{ $day }}</h3>
+                    @if($isToday && $mode !== 'admin')
+                        <span class="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold uppercase tracking-wide">Today</span>
+                    @endif
                     @if($dayEntries->isNotEmpty())
-                        <span class="px-2 py-0.5 rounded-full bg-gray-100 text-[11px] font-semibold text-gray-600 tabular-nums">{{ $dayEntries->count() }}</span>
+                        <span class="px-2 py-0.5 rounded-full bg-gray-100 text-[11px] font-bold text-gray-700 tabular-nums">{{ $dayEntries->count() }}</span>
                     @endif
                 </div>
                 @if($isAdminEditor && $dayEntries->isNotEmpty())
@@ -887,18 +923,61 @@
                     @endforeach
                 </div>
             @else
-                <div class="space-y-2 text-sm">
-                    @foreach($dayEntries as $e)
-                        <div class="border border-gray-100 rounded-xl p-3 flex justify-between gap-2 bg-gray-50/50">
-                            <div class="min-w-0">
-                                <div class="font-semibold text-gray-900 truncate">{{ $e->subject->name }}</div>
-                                <div class="text-xs text-gray-500 mt-0.5">
-                                    @if($mode !== 'student') {{ $e->section->name === 'None' ? $e->schoolClass->name : $e->schoolClass->name.' ('.$e->section->name.')' }} · @endif
-                                    @if($mode !== 'teacher') {{ $e->employee->user->name }} @endif
-                                    {{ $e->room ? '· Room '.$e->room : '' }}
-                                </div>
-                                <div class="text-[11px] font-semibold text-amber-600 mt-1">{{ $e->start_time }} – {{ $e->end_time }}</div>
+                <div class="space-y-2.5">
+                    @foreach($dayEntries->sortBy('start_time')->values() as $e)
+                        @php
+                            $colorIdx = ($e->school_class_id ?? $loop->index) % count($classColorPalette);
+                            $palette = $classColorPalette[$colorIdx];
+                            $classText = $e->section?->name === 'None'
+                                ? $e->schoolClass?->name
+                                : ($e->schoolClass?->name.' – '.$e->section?->name);
+                            $startFormatted = preg_match('/^\d{2}:\d{2}/', $e->start_time)
+                                ? \Carbon\Carbon::createFromFormat('H:i', substr($e->start_time, 0, 5))->format('h:i A')
+                                : $e->start_time;
+                            $endFormatted = preg_match('/^\d{2}:\d{2}/', $e->end_time)
+                                ? \Carbon\Carbon::createFromFormat('H:i', substr($e->end_time, 0, 5))->format('h:i A')
+                                : $e->end_time;
+                        @endphp
+                        <div class="rounded-xl border border-gray-200 border-l-4 {{ $palette['border'] }} bg-white p-3.5 shadow-sm hover:shadow-md transition space-y-2">
+                            <!-- Top Row: Period # + High-Contrast Time Badge -->
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-gray-900 text-white text-[10px] font-bold tracking-wide">
+                                    P{{ $loop->iteration }}
+                                </span>
+                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md ring-1 {{ $palette['time'] }} text-xs font-extrabold tabular-nums">
+                                    {{ $startFormatted }} – {{ $endFormatted }}
+                                </span>
                             </div>
+
+                            <!-- Subject + Class Badge -->
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                <div class="text-sm font-extrabold text-gray-900 leading-snug">{{ $e->subject->name }}</div>
+                                @if($mode !== 'student' && $classText)
+                                    <span class="shrink-0 px-2.5 py-0.5 rounded-md ring-1 {{ $palette['badge'] }} text-xs font-bold">
+                                        {{ $classText }}
+                                    </span>
+                                @endif
+                            </div>
+
+                            <!-- Bottom Row: Room / Teacher / Quick Attendance Link -->
+                            @if(($mode !== 'teacher' && $e->employee?->user?->name) || $e->room || $mode === 'teacher')
+                                <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-gray-100 text-[11px]">
+                                    <div class="flex flex-wrap items-center gap-2 text-gray-600 font-medium">
+                                        @if($mode !== 'teacher' && $e->employee?->user?->name)
+                                            <span>{{ $e->employee->user->name }}</span>
+                                        @endif
+                                        @if($e->room)
+                                            <span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold">Room {{ $e->room }}</span>
+                                        @endif
+                                    </div>
+                                    @if($mode === 'teacher')
+                                        <a href="{{ route('teacher.attendance', array_filter(['section_id' => $e->section_id, 'subject_id' => $e->subject_id, 'time' => substr($e->start_time, 0, 5), 'mode' => 'take'])) }}"
+                                           class="font-bold text-emerald-700 hover:text-emerald-800 hover:underline no-print">
+                                            Take Attendance →
+                                        </a>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
