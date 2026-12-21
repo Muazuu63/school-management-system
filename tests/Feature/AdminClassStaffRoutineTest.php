@@ -361,6 +361,13 @@ class AdminClassStaffRoutineTest extends TestCase
             'end_time' => '09:00',
         ]);
 
+        // Verify teacher_assignments were auto-created so Teacher's Class/Subject/Student Lists show it immediately
+        $this->assertDatabaseHas('teacher_assignments', [
+            'employee_id' => $teacher->id,
+            'section_id' => $secB->id,
+            'subject_id' => $subB->id,
+        ]);
+
         // Super Admin strictly blocked from copy-day
         $this->actingAs($superAdmin)->post('/admin/timetable/copy-day', [
             'source_day' => 'Saturday',

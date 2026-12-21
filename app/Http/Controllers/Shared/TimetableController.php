@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Employee;
 use App\Models\Section;
 use App\Models\Subject;
+use App\Models\TeacherAssignment;
 use App\Models\Timetable;
 use App\Services\AuditLogService;
 use App\Services\DataBackupService;
@@ -119,6 +120,14 @@ class TimetableController extends Controller
             'school_class_id' => $section->school_class_id,
         ]);
 
+        $this->ensureTeacherAssignment(
+            $year->id,
+            (int) $data['employee_id'],
+            $section->school_class_id,
+            $section->id,
+            (int) $data['subject_id']
+        );
+
         return back()->with('ok', 'Class period added to timetable.');
     }
 
@@ -218,6 +227,13 @@ class TimetableController extends Controller
                         'end_time' => $period->end_time,
                         'room' => $period->room,
                     ]);
+                    $this->ensureTeacherAssignment(
+                        $year->id,
+                        (int) $period->employee_id,
+                        (int) $period->school_class_id,
+                        (int) $period->section_id,
+                        (int) $period->subject_id
+                    );
                     $copied++;
                 }
             }
@@ -350,6 +366,14 @@ class TimetableController extends Controller
                         'room' => $room,
                     ]);
 
+                    $this->ensureTeacherAssignment(
+                        $year->id,
+                        (int) $row['employee_id'],
+                        $section->school_class_id,
+                        $section->id,
+                        (int) $row['subject_id']
+                    );
+
                     $savedCount++;
                 }
 
@@ -420,5 +444,30 @@ class TimetableController extends Controller
             'days' => Timetable::DAYS,
             'entries' => $entries,
         ]);
+    }
+
+    /**
+     * Automatically keep teacher_assignments synced whenever a routine period is created
+     * so Teacher's Class List, Subject List, Student List, Attendance & Marks always show it.
+     */
+    private function ensureTeacherAssignment(
+        int $academicYearId,
+        int $employeeId,
+        int $schoolClassId,
+        int $sectionId,
+        int $subjectId
+    ): void {
+        TeacherAssignment::query()->firstOrCreate(
+            [
+                'academic_year_id' => $academicYearId,
+                'employee_id' => $employeeId,
+                'school_class_id' => $schoolClassId,
+                'section_id' => $sectionId,
+                'subject_id' => $subjectId,
+            ],
+            [
+                'is_class_teacher' => false,
+            ]
+        );
     }
 }
