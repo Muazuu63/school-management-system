@@ -313,7 +313,7 @@ class StudentRemovalController extends Controller
     {
         $user = $request->user();
         abort_if($user->hasRole('super_admin'), 403, 'Super Admin has read-only access.');
-        abort_unless($user->hasRole('admin', 'teacher'), 403);
+        abort_unless($user->hasRole('admin'), 403, 'Only administrators can remove students.');
     }
 
     private function authorizeStudentsScope(Request $request, Collection $students): void

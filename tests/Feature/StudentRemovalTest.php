@@ -216,23 +216,38 @@ class StudentRemovalTest extends TestCase
             'status' => 'active',
         ]);
 
-        // Can open page and remove assigned student
-        $this->actingAs($teacherUser)->get('/teacher/students/remove')->assertOk();
-        $this->actingAs($teacherUser)->delete("/teacher/students/{$allowedStudent->id}")
-            ->assertRedirect()
-            ->assertSessionHas('ok');
-        $this->assertDatabaseMissing('students', ['id' => $allowedStudent->id]);
+        // Teacher can ONLY view student list (no Remove Students links or actions)
+        $this->actingAs($teacherUser)->get('/teacher/students')
+            ->assertOk()
+            ->assertDontSee('Remove Students');
 
-        // Blocked from unassigned student (single, bulk, section clear)
-        $this->actingAs($teacherUser)->delete("/teacher/students/{$outsideStudent->id}")->assertForbidden();
+        $this->actingAs($teacherUser)->get("/teacher/students?section_id={$allowedStudent->section_id}")
+            ->assertOk()
+            ->assertSee($allowedStudent->student_no)
+            ->assertDontSee('Remove Students')
+            ->assertDontSee('teacher.students.destroy');
+
+        // Teacher is strictly forbidden from ALL student removal endpoints (even assigned students)
+        $this->actingAs($teacherUser)->get('/teacher/students/remove')->assertForbidden();
+        $this->actingAs($teacherUser)->delete("/teacher/students/{$allowedStudent->id}")->assertForbidden();
         $this->actingAs($teacherUser)->post('/teacher/students/bulk-remove', [
-            'student_ids' => [$outsideStudent->id],
+            'student_ids' => [$allowedStudent->id],
+        ])->assertForbidden();
+        $this->actingAs($teacherUser)->post('/teacher/students/remove-range', [
+            'from_id' => $allowedStudent->student_no,
+            'to_id' => $allowedStudent->student_no,
         ])->assertForbidden();
         $this->actingAs($teacherUser)->post('/teacher/students/remove-section', [
-            'section_id' => $unassignedSection->id,
+            'section_id' => $allowedStudent->section_id,
             'confirm_clear_section' => '1',
         ])->assertForbidden();
 
+        // Admin endpoints also forbidden for Teacher
+        $this->actingAs($teacherUser)->get('/admin/students/remove')->assertForbidden();
+        $this->actingAs($teacherUser)->delete("/admin/students/{$allowedStudent->id}")->assertForbidden();
+
+        // Both students remain untouched in DB
+        $this->assertDatabaseHas('students', ['id' => $allowedStudent->id]);
         $this->assertDatabaseHas('students', ['id' => $outsideStudent->id]);
     }
 

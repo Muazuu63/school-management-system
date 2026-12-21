@@ -150,7 +150,6 @@
                 ],
                 'Students' => [
                     ['label' => 'Student List', 'route' => 'teacher.students', 'active' => 'teacher.students', 'icon' => 'users', 'badge' => 0],
-                    ['label' => 'Remove Students', 'route' => 'teacher.students.remove', 'active' => 'teacher.students.remove', 'icon' => 'trash', 'badge' => 0],
                 ],
                 'HR' => [
                     ['label' => 'My Leave', 'route' => 'leaves.index', 'active' => 'leaves.*', 'icon' => 'calendar', 'badge' => 0],

@@ -22,7 +22,6 @@
             </select>
         </div>
         <button class="erp-btn-primary">Filter</button>
-        <a href="{{ route('teacher.students.remove', array_filter(['section_id' => $selectedSectionId])) }}" class="px-4 py-2 rounded-lg bg-rose-50 text-rose-700 ring-1 ring-rose-200 text-sm font-semibold hover:bg-rose-100">Remove Students</a>
     </form>
 </div>
 
@@ -76,11 +75,6 @@
                     <div class="text-xs text-gray-500">{{ $studentTotal }} active student(s)</div>
                 </div>
             </div>
-            @if($selectedSection)
-                <a href="{{ route('teacher.students.remove', ['section_id' => $selectedSection->id]) }}" class="text-xs font-semibold text-rose-600 hover:underline">
-                    Remove Students from {{ $headingLabel }} →
-                </a>
-            @endif
         </div>
 
         <div class="overflow-x-auto">
@@ -116,9 +110,6 @@
                                 @if($latestExam)
                                     <a href="{{ route('results.card', [$latestExam, $st]) }}" class="text-xs font-semibold text-amber-600 hover:underline">Result Card</a>
                                 @endif
-                                <form action="{{ route('teacher.students.destroy', $st) }}" method="POST" class="inline" onsubmit="return confirm('আপনি কি নিশ্চিত {{ addslashes($st->user->name) }} ({{ $st->student_no }}) কে রিমুভ করতে চান? (আগে অটো ব্যাকআপ নেওয়া হবে)');">@csrf @method('DELETE')
-                                    <button class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
-                                </form>
                             </td>
                         </tr>
                     @empty

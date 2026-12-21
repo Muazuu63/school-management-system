@@ -219,13 +219,13 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     Route::post('/marks/quick-import', [BulkMarksImportController::class, 'store'])->name('marks.quick-import');
     Route::get('/results', [TeacherPortalController::class, 'results'])->name('results');
 
-    // Students
+    // Students (View Only for Teachers — Removal is Admin-only)
     Route::get('/students', [TeacherPortalController::class, 'students'])->name('students');
-    Route::get('/students/remove', [StudentRemovalController::class, 'index'])->name('students.remove');
-    Route::post('/students/bulk-remove', [StudentRemovalController::class, 'bulkRemove'])->name('students.bulk-remove');
-    Route::post('/students/remove-range', [StudentRemovalController::class, 'removeByRange'])->name('students.remove-range');
-    Route::post('/students/remove-section', [StudentRemovalController::class, 'removeSection'])->name('students.remove-section');
-    Route::delete('/students/{student}', [StudentRemovalController::class, 'destroySingle'])->name('students.destroy');
+    Route::get('/students/remove', [StudentRemovalController::class, 'index'])->middleware('role:admin')->name('students.remove');
+    Route::post('/students/bulk-remove', [StudentRemovalController::class, 'bulkRemove'])->middleware('role:admin')->name('students.bulk-remove');
+    Route::post('/students/remove-range', [StudentRemovalController::class, 'removeByRange'])->middleware('role:admin')->name('students.remove-range');
+    Route::post('/students/remove-section', [StudentRemovalController::class, 'removeSection'])->middleware('role:admin')->name('students.remove-section');
+    Route::delete('/students/{student}', [StudentRemovalController::class, 'destroySingle'])->middleware('role:admin')->name('students.destroy');
 
     // Homework & Assignments
     Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
