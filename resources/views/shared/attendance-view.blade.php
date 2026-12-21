@@ -133,12 +133,15 @@
                             <th class="px-3 py-2.5 text-left">Student ID</th>
                             @foreach($sessionColumns as $col)
                                 <th class="px-2 py-2 text-center whitespace-nowrap border-l border-gray-100">
-                                    <a href="{{ route($takeRoute, ['section_id' => $selectedSection->id, 'date' => $col['date'], 'time' => $col['time']]) }}"
-                                       title="Open {{ $col['day_label'] }} ({{ $col['time_label'] }})"
+                                    <a href="{{ route($takeRoute, array_filter(['section_id' => $selectedSection->id, 'date' => $col['date'], 'time' => $col['time'], 'subject_id' => $col['subject_id']])) }}"
+                                       title="Open {{ $col['day_label'] }} ({{ $col['time_label'] }}{{ $col['subject_name'] ? ' · '.$col['subject_name'] : '' }})"
                                        class="hover:text-amber-600 transition block">
                                         <div class="font-bold">{{ $col['day_short'] }}</div>
                                         @if($col['show_time'])
                                             <div class="text-[9px] font-medium text-amber-600 normal-case">{{ $col['time_label'] }}</div>
+                                        @endif
+                                        @if($col['subject_name'])
+                                            <div class="text-[9px] font-medium text-gray-500 normal-case max-w-[70px] truncate mx-auto">{{ $col['subject_name'] }}</div>
                                         @endif
                                     </a>
                                 </th>

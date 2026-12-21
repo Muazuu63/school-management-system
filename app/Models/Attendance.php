@@ -11,6 +11,7 @@ class Attendance extends Model
         'student_id',
         'school_class_id',
         'section_id',
+        'subject_id',
         'date',
         'attendance_time',
         'status',
@@ -31,5 +32,10 @@ class Attendance extends Model
     public function marker(): BelongsTo
     {
         return $this->belongsTo(User::class, 'marked_by');
+    }
+
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class);
     }
 }

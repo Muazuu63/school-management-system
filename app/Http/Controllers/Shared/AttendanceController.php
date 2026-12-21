@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\Section;
 use App\Models\Student;
+use App\Models\Subject;
 use App\Services\AuditLogService;
 use App\Services\DataBackupService;
 use Carbon\Carbon;
@@ -24,8 +25,20 @@ class AttendanceController extends Controller
         $date = $request->date('date')?->toDateString() ?? today()->toDateString();
         $rawTime = trim((string) $request->query('time', ''));
         $requestedTime = preg_match('/^\d{2}:\d{2}$/', $rawTime) ? $rawTime : null;
+        $requestedSubjectId = $request->integer('subject_id') ?: null;
+
+        $accessibleClassIds = $sections->pluck('school_class_id')->unique()->values();
+        $subjects = $accessibleClassIds->isNotEmpty()
+            ? Subject::query()
+                ->whereIn('school_class_id', $accessibleClassIds)
+                ->orderBy('school_class_id')
+                ->orderBy('name')
+                ->get(['id', 'school_class_id', 'name', 'code'])
+            : collect();
 
         $selectedSection = null;
+        $selectedSubjectId = null;
+        $selectedSubject = null;
         $students = collect();
         $existing = [];
         $records = collect();
@@ -44,7 +57,7 @@ class AttendanceController extends Controller
                 ->get();
 
             $allDayRecords = Attendance::query()
-                ->with('marker:id,name')
+                ->with(['marker:id,name', 'subject:id,name,code'])
                 ->where('section_id', $selectedSection->id)
                 ->whereDate('date', $date)
                 ->orderBy('attendance_time')
@@ -53,9 +66,14 @@ class AttendanceController extends Controller
             // Build summary + status map for every saved time session on this date
             $grouped = $allDayRecords->groupBy(fn ($r) => $r->attendance_time ?: '09:00')->sortKeys();
             foreach ($grouped as $sessionTime => $sessionRecords) {
+                $sessionSubject = $sessionRecords->pluck('subject')->filter()->first();
+                $timeLabel = $this->formatTimeLabel($sessionTime);
                 $savedSessions[] = [
                     'time' => $sessionTime,
-                    'label' => $this->formatTimeLabel($sessionTime),
+                    'label' => $timeLabel,
+                    'subject_id' => $sessionSubject?->id,
+                    'subject_name' => $sessionSubject?->name,
+                    'full_label' => $sessionSubject ? "{$timeLabel} · {$sessionSubject->name}" : $timeLabel,
                     'count' => $sessionRecords->count(),
                     'present' => $sessionRecords->where('status', 'present')->count(),
                     'absent' => $sessionRecords->where('status', 'absent')->count(),
@@ -75,6 +93,16 @@ class AttendanceController extends Controller
                 ->keyBy('student_id');
 
             $existing = $records->map(fn ($r) => $r->status)->all();
+
+            // Determine selected subject: query param if valid for class, else saved session's subject
+            if ($requestedSubjectId) {
+                $validSub = $subjects->first(fn ($s) => $s->id === $requestedSubjectId && $s->school_class_id === $selectedSection->school_class_id);
+                $selectedSubjectId = $validSub?->id;
+            }
+            if (! $selectedSubjectId) {
+                $selectedSubjectId = $records->pluck('subject_id')->filter()->first();
+            }
+            $selectedSubject = $selectedSubjectId ? $subjects->firstWhere('id', $selectedSubjectId) : null;
         }
 
         // Sessions available to copy from (any saved session on this date with a different time, or latest saved if current is empty)
@@ -85,7 +113,10 @@ class AttendanceController extends Controller
 
         return view('shared.attendance', [
             'sections' => $sections,
+            'subjects' => $subjects,
             'selectedSection' => $selectedSection,
+            'selectedSubjectId' => $selectedSubjectId,
+            'selectedSubject' => $selectedSubject,
             'date' => $date,
             'time' => $time,
             'students' => $students,
@@ -106,6 +137,7 @@ class AttendanceController extends Controller
 
         $data = $request->validate([
             'section_id' => ['required', 'exists:sections,id'],
+            'subject_id' => ['nullable', 'exists:subjects,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
             'time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
             'status' => ['required', 'array'],
@@ -120,6 +152,16 @@ class AttendanceController extends Controller
         if ($user->hasRole('teacher')) {
             abort_unless($teacher !== null, 403, 'Teacher profile not found.');
             $this->authorizeSection($teacher, $section);
+        }
+
+        $subjectId = ! empty($data['subject_id']) ? (int) $data['subject_id'] : null;
+        $subject = null;
+        if ($subjectId) {
+            $subject = Subject::query()
+                ->where('id', $subjectId)
+                ->where('school_class_id', $section->school_class_id)
+                ->first();
+            $subjectId = $subject?->id;
         }
 
         $validStudentIds = Student::query()
@@ -143,6 +185,7 @@ class AttendanceController extends Controller
                 $existingRecord->update([
                     'school_class_id' => $section->school_class_id,
                     'section_id' => $section->id,
+                    'subject_id' => $subjectId,
                     'attendance_time' => $attendanceTime,
                     'status' => $status,
                     'marked_by' => $user->id,
@@ -154,6 +197,7 @@ class AttendanceController extends Controller
                     'attendance_time' => $attendanceTime,
                     'school_class_id' => $section->school_class_id,
                     'section_id' => $section->id,
+                    'subject_id' => $subjectId,
                     'status' => $status,
                     'marked_by' => $user->id,
                 ]);
@@ -173,9 +217,15 @@ class AttendanceController extends Controller
         $targetRoute = $user->hasRole('teacher') ? 'teacher.attendance' : 'admin.attendance';
         DataBackupService::snapshotSafe('attendance_saved');
 
+        $redirectParams = ['section_id' => $section->id, 'date' => $data['date'], 'time' => $attendanceTime];
+        if ($subjectId) {
+            $redirectParams['subject_id'] = $subjectId;
+        }
+        $subLabel = $subject ? " ({$subject->name})" : '';
+
         return redirect()
-            ->route($targetRoute, ['section_id' => $section->id, 'date' => $data['date'], 'time' => $attendanceTime])
-            ->with('ok', "Attendance saved for {$saved} student(s) at {$this->formatTimeLabel($attendanceTime)}.");
+            ->route($targetRoute, $redirectParams)
+            ->with('ok', "Attendance saved for {$saved} student(s) at {$this->formatTimeLabel($attendanceTime)}{$subLabel}.");
     }
 
     private function formatTimeLabel(string $time): string

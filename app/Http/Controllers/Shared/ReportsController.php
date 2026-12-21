@@ -75,6 +75,7 @@ class ReportsController extends Controller
                 ->get();
 
             $records = Attendance::query()
+                ->with('subject:id,name')
                 ->where('section_id', $selectedSection->id)
                 ->whereYear('date', (int) $year)
                 ->whereMonth('date', (int) $monthNum)
@@ -87,14 +88,18 @@ class ReportsController extends Controller
             foreach ($records as $r) {
                 $dStr = $r->date->toDateString();
                 $tStr = $r->attendance_time ?: '09:00';
-                $sessionsByDate[$dStr][$tStr] = true;
+                if (! isset($sessionsByDate[$dStr][$tStr])) {
+                    $sessionsByDate[$dStr][$tStr] = ['subject_id' => $r->subject_id, 'subject_name' => $r->subject?->name];
+                } elseif (! $sessionsByDate[$dStr][$tStr]['subject_name'] && $r->subject?->name) {
+                    $sessionsByDate[$dStr][$tStr] = ['subject_id' => $r->subject_id, 'subject_name' => $r->subject?->name];
+                }
             }
             ksort($sessionsByDate);
 
             foreach ($sessionsByDate as $dStr => $times) {
                 ksort($times);
                 $hasMultiple = count($times) > 1;
-                foreach (array_keys($times) as $tStr) {
+                foreach ($times as $tStr => $meta) {
                     $key = "{$dStr}|{$tStr}";
                     $timeLabel = preg_match('/^\d{2}:\d{2}$/', $tStr)
                         ? Carbon::createFromFormat('H:i', $tStr)->format('h:i A')
@@ -104,6 +109,8 @@ class ReportsController extends Controller
                         'key' => $key,
                         'date' => $dStr,
                         'time' => $tStr,
+                        'subject_id' => $meta['subject_id'],
+                        'subject_name' => $meta['subject_name'],
                         'day_label' => date('d M', strtotime($dStr)),
                         'day_short' => date('d', strtotime($dStr)),
                         'time_label' => $timeLabel,

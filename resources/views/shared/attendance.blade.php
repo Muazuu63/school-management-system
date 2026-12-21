@@ -105,10 +105,27 @@
 >
 
     <div class="erp-card p-5 flex flex-wrap justify-between items-end gap-3">
-        <form action="{{ route($baseRoute) }}" method="GET" class="flex flex-wrap gap-3 items-end">
+        <form action="{{ route($baseRoute) }}" method="GET" class="flex flex-wrap gap-3 items-end"
+              x-data="{
+                  secId: @js((string) ($selectedSection?->id ?? '')),
+                  subId: @js((string) ($selectedSubjectId ?? '')),
+                  sectionClassMap: @js($sections->pluck('school_class_id', 'id')),
+                  allSubjects: @js($subjects->map(fn ($s) => ['id' => (string) $s->id, 'class_id' => (int) $s->school_class_id, 'name' => $s->name])->values()),
+                  filteredSubjects() {
+                      const clsId = this.sectionClassMap[this.secId];
+                      if (!clsId) return [];
+                      return this.allSubjects.filter(s => s.class_id === Number(clsId));
+                  },
+                  onSectionChange() {
+                      const allowed = this.filteredSubjects().map(s => s.id);
+                      if (!allowed.includes(this.subId)) {
+                          this.subId = '';
+                      }
+                  }
+              }">
             <div>
                 <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section</label>
-                <select name="section_id" required class="erp-input min-w-[200px]">
+                <select name="section_id" x-model="secId" @change="onSectionChange()" required class="erp-input min-w-[160px]">
                     <option value="">Select section</option>
                     @foreach($sections as $sec)
                         <option value="{{ $sec->id }}" @selected($selectedSection?->id === $sec->id)>{{ $sec->name === 'None' ? $sec->schoolClass->name : $sec->schoolClass->name.' – '.$sec->name }}</option>
@@ -122,6 +139,15 @@
             <div>
                 <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Time</label>
                 <input type="time" name="time" value="{{ $time }}" class="erp-input">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject</label>
+                <select name="subject_id" x-model="subId" class="erp-input min-w-[165px]">
+                    <option value="">All / General</option>
+                    <template x-for="sub in filteredSubjects()" :key="sub.id">
+                        <option :value="sub.id" :selected="sub.id === subId" x-text="sub.name"></option>
+                    </template>
+                </select>
             </div>
             <button type="submit" @if(! $isReadOnly) name="mode" value="take" @endif class="erp-btn-primary">{{ $isReadOnly ? 'View Attendance' : 'Take Attendance' }}</button>
         </form>
@@ -189,7 +215,7 @@
                          }
                      });
                      this.syncBulk();
-                     this.copiedNotice = 'Copied ' + copied + ' student(s) from ' + session.label + '!';
+                     this.copiedNotice = 'Copied ' + copied + ' student(s) from ' + session.full_label + '!';
                  },
                  setAll(val) {
                      this.bulk = val;
@@ -216,9 +242,9 @@
                             @php
                                 $isCurrentTime = $sess['time'] === $time;
                             @endphp
-                            <a href="{{ route($baseRoute, ['section_id' => $selectedSection->id, 'date' => $date, 'time' => $sess['time']]) }}"
+                            <a href="{{ route($baseRoute, array_filter(['section_id' => $selectedSection->id, 'date' => $date, 'time' => $sess['time'], 'subject_id' => $sess['subject_id']])) }}"
                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition {{ $isCurrentTime ? 'bg-amber-600 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-amber-100 hover:text-amber-800' }}">
-                                <span>{{ $sess['label'] }}</span>
+                                <span>{{ $sess['full_label'] }}</span>
                                 <span class="text-[11px] {{ $isCurrentTime ? 'text-amber-100' : 'text-gray-500' }}">
                                     (P:{{ $sess['present'] }} A:{{ $sess['absent'] }})
                                 </span>
@@ -249,6 +275,9 @@
                         {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}
                         @if($time)
                             <span class="text-amber-600 font-semibold">· {{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
+                        @endif
+                        @if($selectedSubject)
+                            <span class="px-2 py-0.5 ml-1 rounded-md bg-amber-50 text-amber-800 ring-1 ring-amber-200 text-xs font-semibold">{{ $selectedSubject->name }}</span>
                         @endif
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -320,12 +349,16 @@
                         <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">
                         <input type="hidden" name="date" value="{{ $date }}">
                         <input type="hidden" name="time" value="{{ $time }}">
+                        <input type="hidden" name="subject_id" value="{{ $selectedSubjectId }}">
 
                         <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
                             <div class="font-bold text-gray-900 text-sm">
                                 Editing: {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}
                                 @if($time)
                                     <span class="text-amber-600 font-semibold">· {{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
+                                @endif
+                                @if($selectedSubject)
+                                    <span class="px-2 py-0.5 ml-1 rounded-md bg-amber-50 text-amber-800 ring-1 ring-amber-200 text-xs font-semibold">{{ $selectedSubject->name }}</span>
                                 @endif
                             </div>
                             <div class="flex items-center gap-2">
@@ -376,12 +409,12 @@
                                                                 <button type="button"
                                                                         @click="copyFromSession('{{ $copyableSessions[0]['time'] }}')"
                                                                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-500 shadow-sm transition">
-                                                                    <span>Copy from {{ $copyableSessions[0]['label'] }}</span>
+                                                                    <span>Copy from {{ $copyableSessions[0]['full_label'] }}</span>
                                                                 </button>
                                                             @else
                                                                 <select x-model="copySourceTime" class="rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-gray-800">
                                                                     @foreach($copyableSessions as $cs)
-                                                                        <option value="{{ $cs['time'] }}">{{ $cs['label'] }} (P:{{ $cs['present'] }} A:{{ $cs['absent'] }})</option>
+                                                                        <option value="{{ $cs['time'] }}">{{ $cs['full_label'] }} (P:{{ $cs['present'] }} A:{{ $cs['absent'] }})</option>
                                                                     @endforeach
                                                                 </select>
                                                                 <button type="button"
