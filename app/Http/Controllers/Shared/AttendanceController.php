@@ -9,6 +9,7 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Services\AuditLogService;
 use App\Services\DataBackupService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -22,11 +23,14 @@ class AttendanceController extends Controller
         $sections = $this->accessibleSections($teacher);
         $date = $request->date('date')?->toDateString() ?? today()->toDateString();
         $rawTime = trim((string) $request->query('time', ''));
-        $time = preg_match('/^\d{2}:\d{2}$/', $rawTime) ? $rawTime : null;
+        $requestedTime = preg_match('/^\d{2}:\d{2}$/', $rawTime) ? $rawTime : null;
+
         $selectedSection = null;
         $students = collect();
         $existing = [];
         $records = collect();
+        $savedSessions = [];
+        $time = $requestedTime ?: now()->format('H:i');
 
         if ($request->filled('section_id')) {
             $selectedSection = Section::query()->with('schoolClass:id,name')->findOrFail($request->integer('section_id'));
@@ -39,21 +43,45 @@ class AttendanceController extends Controller
                 ->orderBy('roll')
                 ->get();
 
-            $records = Attendance::query()
+            $allDayRecords = Attendance::query()
                 ->with('marker:id,name')
                 ->where('section_id', $selectedSection->id)
                 ->whereDate('date', $date)
-                ->get()
+                ->orderBy('attendance_time')
+                ->get();
+
+            // Build summary + status map for every saved time session on this date
+            $grouped = $allDayRecords->groupBy(fn ($r) => $r->attendance_time ?: '09:00')->sortKeys();
+            foreach ($grouped as $sessionTime => $sessionRecords) {
+                $savedSessions[] = [
+                    'time' => $sessionTime,
+                    'label' => $this->formatTimeLabel($sessionTime),
+                    'count' => $sessionRecords->count(),
+                    'present' => $sessionRecords->where('status', 'present')->count(),
+                    'absent' => $sessionRecords->where('status', 'absent')->count(),
+                    'late' => $sessionRecords->where('status', 'late')->count(),
+                    'leave' => $sessionRecords->where('status', 'leave')->count(),
+                    'statuses' => $sessionRecords->pluck('status', 'student_id')->all(),
+                ];
+            }
+
+            // If user did not explicitly specify a time, default to the latest saved session on this date (if any)
+            if ($requestedTime === null && ! empty($savedSessions)) {
+                $time = end($savedSessions)['time'];
+            }
+
+            $records = $allDayRecords
+                ->filter(fn ($r) => ($r->attendance_time ?: '09:00') === $time)
                 ->keyBy('student_id');
 
             $existing = $records->map(fn ($r) => $r->status)->all();
-
-            if ($time === null) {
-                $time = $records->pluck('attendance_time')->filter()->first();
-            }
         }
 
-        $time = $time ?: now()->format('H:i');
+        // Sessions available to copy from (any saved session on this date with a different time, or latest saved if current is empty)
+        $copyableSessions = array_values(array_filter(
+            $savedSessions,
+            fn (array $s) => $s['time'] !== $time
+        ));
 
         return view('shared.attendance', [
             'sections' => $sections,
@@ -63,6 +91,8 @@ class AttendanceController extends Controller
             'students' => $students,
             'existing' => $existing,
             'records' => $records,
+            'savedSessions' => $savedSessions,
+            'copyableSessions' => $copyableSessions,
             'isTeacher' => (bool) $teacher,
             'isReadOnly' => $isReadOnly,
             'startEditing' => ! $isReadOnly && $request->query('mode') === 'take',
@@ -106,6 +136,7 @@ class AttendanceController extends Controller
             $existingRecord = Attendance::query()
                 ->where('student_id', (int) $studentId)
                 ->whereDate('date', $data['date'])
+                ->where('attendance_time', $attendanceTime)
                 ->first();
 
             if ($existingRecord) {
@@ -135,7 +166,7 @@ class AttendanceController extends Controller
                 'attendance.updated_by_admin',
                 'Section',
                 $section->id,
-                "Admin updated attendance for {$section->schoolClass->name} - {$section->name} on {$data['date']} ({$saved} students)."
+                "Admin updated attendance for {$section->schoolClass->name} - {$section->name} on {$data['date']} at {$attendanceTime} ({$saved} students)."
             );
         }
 
@@ -144,7 +175,16 @@ class AttendanceController extends Controller
 
         return redirect()
             ->route($targetRoute, ['section_id' => $section->id, 'date' => $data['date'], 'time' => $attendanceTime])
-            ->with('ok', "Attendance saved for {$saved} student(s) at {$attendanceTime}.");
+            ->with('ok', "Attendance saved for {$saved} student(s) at {$this->formatTimeLabel($attendanceTime)}.");
+    }
+
+    private function formatTimeLabel(string $time): string
+    {
+        if (preg_match('/^\d{2}:\d{2}$/', $time)) {
+            return Carbon::createFromFormat('H:i', $time)->format('h:i A');
+        }
+
+        return $time;
     }
 
     private function currentTeacher(Request $request): ?Employee

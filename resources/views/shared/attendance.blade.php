@@ -157,6 +157,9 @@
                  editing: @js($startEditing && $students->isNotEmpty()),
                  statuses: @js($initialStatuses),
                  original: @js($initialStatuses),
+                 copyableSessions: @js($copyableSessions),
+                 copySourceTime: @js(! empty($copyableSessions) ? end($copyableSessions)['time'] : ''),
+                 copiedNotice: '',
                  bulk: '',
                  init() {
                      if (this.editing) {
@@ -165,15 +168,32 @@
                  },
                  startEdit() {
                      this.statuses = { ...this.original };
+                     this.copiedNotice = '';
                      this.syncBulk();
                      this.editing = true;
                  },
                  cancelEdit() {
                      this.statuses = { ...this.original };
+                     this.copiedNotice = '';
                      this.editing = false;
+                 },
+                 copyFromSession(targetTime = null) {
+                     const t = targetTime || this.copySourceTime;
+                     const session = this.copyableSessions.find(s => s.time === t);
+                     if (!session) return;
+                     let copied = 0;
+                     Object.keys(this.statuses).forEach(id => {
+                         if (session.statuses[id]) {
+                             this.statuses[id] = session.statuses[id];
+                             copied++;
+                         }
+                     });
+                     this.syncBulk();
+                     this.copiedNotice = 'Copied ' + copied + ' student(s) from ' + session.label + '!';
                  },
                  setAll(val) {
                      this.bulk = val;
+                     this.copiedNotice = '';
                      Object.keys(this.statuses).forEach(id => this.statuses[id] = val);
                  },
                  syncBulk() {
@@ -187,6 +207,31 @@
                      return Object.values(this.statuses).filter(v => v === type).length;
                  }
              }">
+
+            @if(! empty($savedSessions))
+                <div class="erp-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-semibold text-gray-500 uppercase">Saved Times ({{ $date }}):</span>
+                        @foreach($savedSessions as $sess)
+                            @php
+                                $isCurrentTime = $sess['time'] === $time;
+                            @endphp
+                            <a href="{{ route($baseRoute, ['section_id' => $selectedSection->id, 'date' => $date, 'time' => $sess['time']]) }}"
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition {{ $isCurrentTime ? 'bg-amber-600 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-amber-100 hover:text-amber-800' }}">
+                                <span>{{ $sess['label'] }}</span>
+                                <span class="text-[11px] {{ $isCurrentTime ? 'text-amber-100' : 'text-gray-500' }}">
+                                    (P:{{ $sess['present'] }} A:{{ $sess['absent'] }})
+                                </span>
+                            </a>
+                        @endforeach
+                    </div>
+                    @if(! $isReadOnly && ! empty($copyableSessions))
+                        <span class="text-[11px] text-emerald-700 font-medium">
+                            নতুন টাইমে এডিট করলে আগের হাজিরা কপি করতে পারবেন।
+                        </span>
+                    @endif
+                </div>
+            @endif
 
             <!-- Summary Cards -->
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -313,15 +358,41 @@
                                                 </span>
                                             </td>
                                             <td class="px-4 py-2.5">
-                                                <div class="flex flex-wrap gap-4 text-xs font-bold">
-                                                    <label class="flex items-center gap-1.5 cursor-pointer text-emerald-700">
-                                                        <input type="radio" name="_bulk_attendance" value="present" :checked="bulk === 'present'" @change="setAll('present')" class="accent-emerald-600">
-                                                        <span>All Present</span>
-                                                    </label>
-                                                    <label class="flex items-center gap-1.5 cursor-pointer text-rose-600">
-                                                        <input type="radio" name="_bulk_attendance" value="absent" :checked="bulk === 'absent'" @change="setAll('absent')" class="accent-rose-600">
-                                                        <span>All Absent</span>
-                                                    </label>
+                                                <div class="flex flex-wrap items-center justify-between gap-3 text-xs font-bold">
+                                                    <div class="flex flex-wrap gap-4">
+                                                        <label class="flex items-center gap-1.5 cursor-pointer text-emerald-700">
+                                                            <input type="radio" name="_bulk_attendance" value="present" :checked="bulk === 'present'" @change="setAll('present')" class="accent-emerald-600">
+                                                            <span>All Present</span>
+                                                        </label>
+                                                        <label class="flex items-center gap-1.5 cursor-pointer text-rose-600">
+                                                            <input type="radio" name="_bulk_attendance" value="absent" :checked="bulk === 'absent'" @change="setAll('absent')" class="accent-rose-600">
+                                                            <span>All Absent</span>
+                                                        </label>
+                                                    </div>
+
+                                                    @if(! empty($copyableSessions))
+                                                        <div class="flex flex-wrap items-center gap-2">
+                                                            @if(count($copyableSessions) === 1)
+                                                                <button type="button"
+                                                                        @click="copyFromSession('{{ $copyableSessions[0]['time'] }}')"
+                                                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-500 shadow-sm transition">
+                                                                    <span>Copy from {{ $copyableSessions[0]['label'] }}</span>
+                                                                </button>
+                                                            @else
+                                                                <select x-model="copySourceTime" class="rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-gray-800">
+                                                                    @foreach($copyableSessions as $cs)
+                                                                        <option value="{{ $cs['time'] }}">{{ $cs['label'] }} (P:{{ $cs['present'] }} A:{{ $cs['absent'] }})</option>
+                                                                    @endforeach
+                                                                </select>
+                                                                <button type="button"
+                                                                        @click="copyFromSession()"
+                                                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-500 shadow-sm transition">
+                                                                    Copy Previous
+                                                                </button>
+                                                            @endif
+                                                            <span x-show="copiedNotice" x-cloak class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 ring-1 ring-emerald-200 px-2 py-0.5 rounded-md" x-text="copiedNotice"></span>
+                                                        </div>
+                                                    @endif
                                                 </div>
                                             </td>
                                         </tr>
