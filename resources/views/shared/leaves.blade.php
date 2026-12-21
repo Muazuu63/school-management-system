@@ -6,29 +6,34 @@
 @if(! $isReadOnly)
     <div class="erp-card p-5">
         <div class="font-bold text-sm text-gray-900 mb-3">Apply for Leave</div>
-        <form action="{{ route('leaves.store') }}" method="POST" class="grid sm:grid-cols-4 gap-3 items-end">
+        <form action="{{ route('leaves.store') }}" method="POST" class="space-y-4">
             @csrf
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Leave Type *</label>
-                <select name="leave_type" required class="erp-input">
-                    <option value="casual">Casual Leave</option>
-                    <option value="sick">Sick Leave</option>
-                    <option value="annual">Annual Leave</option>
-                    <option value="maternity">Maternity Leave</option>
-                    <option value="emergency">Emergency Leave</option>
-                </select>
+            <div class="grid sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Leave Type *</label>
+                    <select name="leave_type" required class="erp-input">
+                        <option value="casual">Casual Leave</option>
+                        <option value="sick">Sick Leave</option>
+                        <option value="annual">Annual Leave</option>
+                        <option value="maternity">Maternity Leave</option>
+                        <option value="emergency">Emergency Leave</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">From Date *</label>
+                    <input type="date" name="from_date" required value="{{ today()->toDateString() }}" class="erp-input">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">To Date *</label>
+                    <input type="date" name="to_date" required value="{{ today()->toDateString() }}" class="erp-input">
+                </div>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">From Date *</label>
-                <input type="date" name="from_date" required value="{{ today()->toDateString() }}" class="erp-input">
+                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Reason for Leave *</label>
+                <textarea name="reason" rows="5" required placeholder="ছুটির বিস্তারিত কারণ লিখুন..." class="erp-input min-h-[130px] resize-y text-sm leading-relaxed"></textarea>
             </div>
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">To Date *</label>
-                <input type="date" name="to_date" required value="{{ today()->toDateString() }}" class="erp-input">
-            </div>
-            <button type="submit" class="erp-btn-primary">Submit Application</button>
-            <div class="sm:col-span-4">
-                <input type="text" name="reason" required placeholder="Reason for leave..." class="erp-input text-xs">
+            <div class="flex justify-end">
+                <button type="submit" class="erp-btn-primary">Submit Application</button>
             </div>
         </form>
     </div>
@@ -65,7 +70,7 @@
                             <div class="font-semibold text-gray-800">{{ ucfirst($lv->leave_type) }}</div>
                             <div class="text-gray-500">{{ $lv->from_date?->format('d M Y') }} → {{ $lv->to_date?->format('d M Y') }}</div>
                         </td>
-                        <td class="px-4 py-3 text-xs text-gray-700 max-w-xs">{{ $lv->reason }}</td>
+                        <td class="px-4 py-3 text-xs text-gray-700 max-w-md whitespace-pre-line">{{ $lv->reason }}</td>
                         <td class="px-4 py-3 text-center">
                             <span class="px-2 py-0.5 rounded-md text-xs font-semibold {{ match($lv->status){
                                 'approved' => 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
