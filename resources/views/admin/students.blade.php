@@ -13,7 +13,12 @@
             </select>
             <button class="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold">Filter</button>
         </form>
-        <button @click="open = !open" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">+ Add Student</button>
+        <div class="flex flex-wrap gap-2">
+            @unless(auth()->user()->hasRole('super_admin'))
+                <a href="{{ route('admin.students.remove') }}" class="px-4 py-2 rounded-xl bg-rose-50 text-rose-700 ring-1 ring-rose-200 text-sm font-semibold hover:bg-rose-100">Remove Students</a>
+            @endunless
+            <button @click="open = !open" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">+ Add Student</button>
+        </div>
     </div>
 
     <form x-show="open" x-cloak action="{{ route('admin.students.store') }}" method="POST" autocomplete="off" class="grid sm:grid-cols-3 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-100">
@@ -67,8 +72,13 @@
                         <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                             <a href="{{ route('students.id-card', $st) }}" class="text-xs font-semibold text-indigo-600 hover:underline">ID Card</a>
                             <form action="{{ route('admin.students.toggle', $st) }}" method="POST" class="inline">@csrf
-                                <button class="text-xs font-semibold {{ $st->status === 'active' ? 'text-rose-600' : 'text-emerald-600' }} hover:underline">{{ $st->status === 'active' ? 'Disable' : 'Enable' }}</button>
+                                <button class="text-xs font-semibold {{ $st->status === 'active' ? 'text-amber-600' : 'text-emerald-600' }} hover:underline">{{ $st->status === 'active' ? 'Disable' : 'Enable' }}</button>
                             </form>
+                            @unless(auth()->user()->hasRole('super_admin'))
+                                <form action="{{ route('admin.students.destroy', $st) }}" method="POST" class="inline" onsubmit="return confirm('আপনি কি নিশ্চিত {{ addslashes($st->user->name) }} ({{ $st->student_no }}) কে রিমুভ করতে চান? (আগে অটো ব্যাকআপ নেওয়া হবে)');">@csrf @method('DELETE')
+                                    <button class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
+                                </form>
+                            @endunless
                         </td>
                     </tr>
                 @empty

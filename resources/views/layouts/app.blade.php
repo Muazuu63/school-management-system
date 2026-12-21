@@ -45,6 +45,7 @@
             'chart' => '<path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/>',
             'pencil' => '<path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/>',
             'cash' => '<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"/>',
+            'trash' => '<path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/>',
             'megaphone' => '<path stroke-linecap="round" stroke-linejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 110-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 01-1.44-4.282m3.102.069a18.03 18.03 0 01-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 018.835 2.535M10.34 6.66a23.847 23.847 0 008.835-2.535"/>',
         ];
 
@@ -91,7 +92,8 @@
                 ],
                 'Academics' => [
                     ['label' => 'Admissions', 'route' => 'admin.admissions', 'active' => 'admin.admissions*', 'icon' => 'inbox', 'badge' => $pendingAdmissionsCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
-                    ['label' => 'Students', 'route' => 'admin.students', 'active' => 'admin.students*', 'icon' => 'cap', 'badge' => 0],
+                    ['label' => 'Students', 'route' => 'admin.students', 'active' => 'admin.students', 'icon' => 'cap', 'badge' => 0],
+                    ['label' => 'Remove Students', 'route' => 'admin.students.remove', 'active' => 'admin.students.remove', 'icon' => 'trash', 'badge' => 0],
                     ['label' => 'Promotions & History', 'route' => 'admin.promotions', 'active' => 'admin.promotions*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Classes & Staff', 'route' => 'admin.academics', 'active' => 'admin.academics*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance*', 'icon' => 'check', 'badge' => 0],
@@ -138,7 +140,8 @@
                     ['label' => 'Results', 'route' => 'teacher.results', 'active' => 'teacher.results*', 'icon' => 'chart', 'badge' => 0],
                 ],
                 'Students' => [
-                    ['label' => 'Student List', 'route' => 'teacher.students', 'active' => 'teacher.students*', 'icon' => 'users', 'badge' => 0],
+                    ['label' => 'Student List', 'route' => 'teacher.students', 'active' => 'teacher.students', 'icon' => 'users', 'badge' => 0],
+                    ['label' => 'Remove Students', 'route' => 'teacher.students.remove', 'active' => 'teacher.students.remove', 'icon' => 'trash', 'badge' => 0],
                 ],
                 'HR' => [
                     ['label' => 'My Leave', 'route' => 'leaves.index', 'active' => 'leaves.*', 'icon' => 'calendar', 'badge' => 0],

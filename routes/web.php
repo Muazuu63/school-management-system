@@ -24,6 +24,7 @@ use App\Http\Controllers\Shared\MarkRevisionController;
 use App\Http\Controllers\Shared\ReportsController;
 use App\Http\Controllers\Shared\ResultCardController;
 use App\Http\Controllers\Shared\SectionManageController;
+use App\Http\Controllers\Shared\StudentRemovalController;
 use App\Http\Controllers\Shared\TimetableController;
 use App\Http\Controllers\Student\StudentPortalController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -91,6 +92,11 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     // Students & Admissions
     Route::get('/students', [StudentController::class, 'index'])->name('students');
     Route::post('/students', [StudentController::class, 'store'])->name('students.store');
+    Route::get('/students/remove', [StudentRemovalController::class, 'index'])->middleware('role:admin')->name('students.remove');
+    Route::post('/students/bulk-remove', [StudentRemovalController::class, 'bulkRemove'])->middleware('role:admin')->name('students.bulk-remove');
+    Route::post('/students/remove-range', [StudentRemovalController::class, 'removeByRange'])->middleware('role:admin')->name('students.remove-range');
+    Route::post('/students/remove-section', [StudentRemovalController::class, 'removeSection'])->middleware('role:admin')->name('students.remove-section');
+    Route::delete('/students/{student}', [StudentRemovalController::class, 'destroySingle'])->middleware('role:admin')->name('students.destroy');
     Route::post('/students/{student}/toggle', [StudentController::class, 'toggleStatus'])->name('students.toggle');
 
     Route::get('/admissions', [AdmissionController::class, 'index'])->name('admissions');
@@ -199,6 +205,11 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
 
     // Students
     Route::get('/students', [TeacherPortalController::class, 'students'])->name('students');
+    Route::get('/students/remove', [StudentRemovalController::class, 'index'])->name('students.remove');
+    Route::post('/students/bulk-remove', [StudentRemovalController::class, 'bulkRemove'])->name('students.bulk-remove');
+    Route::post('/students/remove-range', [StudentRemovalController::class, 'removeByRange'])->name('students.remove-range');
+    Route::post('/students/remove-section', [StudentRemovalController::class, 'removeSection'])->name('students.remove-section');
+    Route::delete('/students/{student}', [StudentRemovalController::class, 'destroySingle'])->name('students.destroy');
 
     // Homework & Assignments
     Route::get('/homework', [HomeworkController::class, 'index'])->name('homework');
