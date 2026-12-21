@@ -780,19 +780,30 @@
             @if($dayEntries->isEmpty())
                 <div class="text-xs text-gray-400 py-3">No periods scheduled.</div>
             @elseif($mode === 'admin')
-                <div class="space-y-3">
-                    @foreach($groupedByTeacher as $teacherGroup)
+                <div class="space-y-2.5" x-data="{ openTeacherId: null }">
+                    @foreach($groupedByTeacher as $teacherId => $teacherGroup)
                         @php
                             $teacherName = $teacherGroup->first()->employee?->user?->name ?? 'Teacher';
                         @endphp
-                        <div class="rounded-xl border border-gray-200 overflow-hidden bg-white">
-                            <div class="px-3 py-2 bg-amber-50/80 border-b border-amber-100 flex items-center justify-between gap-2">
-                                <span class="text-xs font-bold text-gray-900 truncate">{{ $teacherName }}</span>
-                                <span class="shrink-0 px-1.5 py-0.5 rounded bg-white ring-1 ring-amber-200 text-[10px] font-semibold text-amber-700 tabular-nums">{{ $teacherGroup->count() }}</span>
-                            </div>
-                            <div class="divide-y divide-gray-100">
+                        <div class="rounded-xl border border-gray-200 overflow-hidden bg-white transition" :class="openTeacherId === {{ (int) $teacherId }} ? 'ring-2 ring-amber-400 border-amber-300' : 'hover:border-amber-300'">
+                            <button type="button"
+                                    @click="openTeacherId = openTeacherId === {{ (int) $teacherId }} ? null : {{ (int) $teacherId }}"
+                                    class="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left transition"
+                                    :class="openTeacherId === {{ (int) $teacherId }} ? 'bg-amber-50 border-b border-amber-100' : 'hover:bg-gray-50'">
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-gray-900 truncate">{{ $teacherName }}</div>
+                                    <div class="text-[10px] text-gray-500 mt-0.5">{{ $teacherGroup->count() }} period(s) · Click to view</div>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span class="px-1.5 py-0.5 rounded bg-amber-100 text-[10px] font-bold text-amber-800 tabular-nums">{{ $teacherGroup->count() }}</span>
+                                    <svg class="w-4 h-4 text-gray-400 transition-transform" :class="openTeacherId === {{ (int) $teacherId }} ? 'rotate-180 text-amber-600' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/>
+                                    </svg>
+                                </div>
+                            </button>
+                            <div x-show="openTeacherId === {{ (int) $teacherId }}" x-cloak class="divide-y divide-gray-100 bg-gray-50/40">
                                 @foreach($teacherGroup->sortBy('start_time') as $e)
-                                    <div class="px-3 py-2.5 flex justify-between items-start gap-2 hover:bg-gray-50/60">
+                                    <div class="px-3.5 py-2.5 flex justify-between items-start gap-2">
                                         <div class="min-w-0">
                                             <div class="text-xs font-semibold text-gray-900 truncate">{{ $e->subject->name }}</div>
                                             <div class="text-[11px] text-gray-500 mt-0.5">
