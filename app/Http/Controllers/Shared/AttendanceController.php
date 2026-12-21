@@ -13,6 +13,7 @@ use App\Services\DataBackupService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class AttendanceController extends Controller
@@ -140,6 +141,9 @@ class AttendanceController extends Controller
             'subject_id' => ['nullable', 'exists:subjects,id'],
             'date' => ['required', 'date', 'before_or_equal:today'],
             'time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
+            'original_section_id' => ['nullable', 'exists:sections,id'],
+            'original_date' => ['nullable', 'date'],
+            'original_time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
             'status' => ['required', 'array'],
             'status.*' => ['required', 'in:present,absent,late,leave'],
         ]);
@@ -152,6 +156,34 @@ class AttendanceController extends Controller
         if ($user->hasRole('teacher')) {
             abort_unless($teacher !== null, 403, 'Teacher profile not found.');
             $this->authorizeSection($teacher, $section);
+        }
+
+        $originalSectionId = ! empty($data['original_section_id']) ? (int) $data['original_section_id'] : null;
+        $originalDate = ! empty($data['original_date']) ? Carbon::parse($data['original_date'])->toDateString() : null;
+        $originalTime = ! empty($data['original_time']) ? $data['original_time'] : null;
+
+        if ($originalSectionId && $user->hasRole('teacher')) {
+            $origSec = Section::query()->findOrFail($originalSectionId);
+            $this->authorizeSection($teacher, $origSec);
+        }
+
+        $isMovingSession = $originalSectionId === $section->id
+            && $originalDate !== null
+            && $originalTime !== null
+            && ($originalDate !== $data['date'] || $originalTime !== $attendanceTime);
+
+        if ($isMovingSession) {
+            $targetExists = Attendance::query()
+                ->where('section_id', $section->id)
+                ->whereDate('date', $data['date'])
+                ->where('attendance_time', $attendanceTime)
+                ->exists();
+
+            if ($targetExists) {
+                return back()
+                    ->withInput()
+                    ->with('error', "Attendance already exists for {$data['date']} at {$this->formatTimeLabel($attendanceTime)}. Please choose a different date/time or edit that session directly.");
+            }
         }
 
         $subjectId = ! empty($data['subject_id']) ? (int) $data['subject_id'] : null;
@@ -170,47 +202,62 @@ class AttendanceController extends Controller
             ->pluck('id')
             ->flip();
 
-        $saved = 0;
-        foreach ($data['status'] as $studentId => $status) {
-            if (! $validStudentIds->has((int) $studentId)) {
-                continue;
-            }
-            $existingRecord = Attendance::query()
-                ->where('student_id', (int) $studentId)
-                ->whereDate('date', $data['date'])
-                ->where('attendance_time', $attendanceTime)
-                ->first();
-
-            if ($existingRecord) {
-                $existingRecord->update([
-                    'school_class_id' => $section->school_class_id,
-                    'section_id' => $section->id,
-                    'subject_id' => $subjectId,
-                    'attendance_time' => $attendanceTime,
-                    'status' => $status,
-                    'marked_by' => $user->id,
-                ]);
-            } else {
-                Attendance::query()->create([
-                    'student_id' => (int) $studentId,
-                    'date' => $data['date'],
-                    'attendance_time' => $attendanceTime,
-                    'school_class_id' => $section->school_class_id,
-                    'section_id' => $section->id,
-                    'subject_id' => $subjectId,
-                    'status' => $status,
-                    'marked_by' => $user->id,
-                ]);
-            }
-            $saved++;
+        if ($isMovingSession) {
+            DataBackupService::snapshotSafe('before_move_attendance_session');
         }
+
+        $saved = DB::transaction(function () use ($data, $validStudentIds, $section, $subjectId, $attendanceTime, $user, $isMovingSession, $originalDate, $originalTime) {
+            $count = 0;
+            foreach ($data['status'] as $studentId => $status) {
+                if (! $validStudentIds->has((int) $studentId)) {
+                    continue;
+                }
+
+                $lookupDate = $isMovingSession ? $originalDate : $data['date'];
+                $lookupTime = $isMovingSession ? $originalTime : $attendanceTime;
+
+                $existingRecord = Attendance::query()
+                    ->where('student_id', (int) $studentId)
+                    ->whereDate('date', $lookupDate)
+                    ->where('attendance_time', $lookupTime)
+                    ->first();
+
+                if ($existingRecord) {
+                    $existingRecord->update([
+                        'date' => $data['date'],
+                        'school_class_id' => $section->school_class_id,
+                        'section_id' => $section->id,
+                        'subject_id' => $subjectId,
+                        'attendance_time' => $attendanceTime,
+                        'status' => $status,
+                        'marked_by' => $user->id,
+                    ]);
+                } else {
+                    Attendance::query()->create([
+                        'student_id' => (int) $studentId,
+                        'date' => $data['date'],
+                        'attendance_time' => $attendanceTime,
+                        'school_class_id' => $section->school_class_id,
+                        'section_id' => $section->id,
+                        'subject_id' => $subjectId,
+                        'status' => $status,
+                        'marked_by' => $user->id,
+                    ]);
+                }
+                $count++;
+            }
+
+            return $count;
+        });
 
         if ($user->hasRole('admin')) {
             AuditLogService::record(
                 'attendance.updated_by_admin',
                 'Section',
                 $section->id,
-                "Admin updated attendance for {$section->schoolClass->name} - {$section->name} on {$data['date']} at {$attendanceTime} ({$saved} students)."
+                $isMovingSession
+                    ? "Admin moved attendance for {$section->schoolClass->name} - {$section->name} from {$originalDate} {$originalTime} to {$data['date']} {$attendanceTime} ({$saved} students)."
+                    : "Admin updated attendance for {$section->schoolClass->name} - {$section->name} on {$data['date']} at {$attendanceTime} ({$saved} students)."
             );
         }
 
@@ -222,10 +269,13 @@ class AttendanceController extends Controller
             $redirectParams['subject_id'] = $subjectId;
         }
         $subLabel = $subject ? " ({$subject->name})" : '';
+        $message = $isMovingSession
+            ? "Attendance moved from {$originalDate} {$this->formatTimeLabel($originalTime)} → {$data['date']} {$this->formatTimeLabel($attendanceTime)}{$subLabel} for {$saved} student(s)."
+            : "Attendance saved for {$saved} student(s) at {$this->formatTimeLabel($attendanceTime)}{$subLabel}.";
 
         return redirect()
             ->route($targetRoute, $redirectParams)
-            ->with('ok', "Attendance saved for {$saved} student(s) at {$this->formatTimeLabel($attendanceTime)}{$subLabel}.");
+            ->with('ok', $message);
     }
 
     private function formatTimeLabel(string $time): string

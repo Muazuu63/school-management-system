@@ -181,6 +181,16 @@
         <div class="space-y-4"
              x-data="{
                  editing: @js($startEditing && $students->isNotEmpty()),
+                 editSectionId: @js((string) $selectedSection->id),
+                 editDate: @js($date),
+                 editTime: @js($time),
+                 editSubjectId: @js((string) ($selectedSubjectId ?? '')),
+                 origDate: @js($date),
+                 origTime: @js($time),
+                 origSubjectId: @js((string) ($selectedSubjectId ?? '')),
+                 origSectionId: @js((string) $selectedSection->id),
+                 baseUrl: @js(route($baseRoute)),
+                 hasMarkedRecords: @js($hasMarkedRecords),
                  statuses: @js($initialStatuses),
                  original: @js($initialStatuses),
                  copyableSessions: @js($copyableSessions),
@@ -194,14 +204,36 @@
                  },
                  startEdit() {
                      this.statuses = { ...this.original };
+                     this.editSectionId = this.origSectionId;
+                     this.editDate = this.origDate;
+                     this.editTime = this.origTime;
+                     this.editSubjectId = this.origSubjectId;
                      this.copiedNotice = '';
                      this.syncBulk();
                      this.editing = true;
                  },
                  cancelEdit() {
                      this.statuses = { ...this.original };
+                     this.editSectionId = this.origSectionId;
+                     this.editDate = this.origDate;
+                     this.editTime = this.origTime;
+                     this.editSubjectId = this.origSubjectId;
                      this.copiedNotice = '';
                      this.editing = false;
+                 },
+                 switchEditSection() {
+                     if (this.editSectionId && this.editSectionId !== this.origSectionId) {
+                         const params = new URLSearchParams({
+                             section_id: this.editSectionId,
+                             date: this.editDate || this.origDate,
+                             time: this.editTime || this.origTime,
+                             mode: 'take',
+                         });
+                         window.location.href = this.baseUrl + '?' + params.toString();
+                     }
+                 },
+                 isSessionMoved() {
+                     return this.hasMarkedRecords && (this.editDate !== this.origDate || this.editTime !== this.origTime);
                  },
                  copyFromSession(targetTime = null) {
                      const t = targetTime || this.copySourceTime;
@@ -343,27 +375,61 @@
 
             <!-- Editable panel for Admin and Teacher -->
             @if(! $isReadOnly)
+                @php
+                    $classSubjects = $subjects->where('school_class_id', $selectedSection->school_class_id)->values();
+                @endphp
                 <div x-show="editing" @if(! ($startEditing && $students->isNotEmpty())) x-cloak @endif class="erp-table-wrap">
                     <form action="{{ route($storeRoute) }}" method="POST">
                         @csrf
-                        <input type="hidden" name="section_id" value="{{ $selectedSection->id }}">
-                        <input type="hidden" name="date" value="{{ $date }}">
-                        <input type="hidden" name="time" value="{{ $time }}">
-                        <input type="hidden" name="subject_id" value="{{ $selectedSubjectId }}">
+                        @if($hasMarkedRecords)
+                            <input type="hidden" name="original_section_id" value="{{ $selectedSection->id }}">
+                            <input type="hidden" name="original_date" value="{{ $date }}">
+                            <input type="hidden" name="original_time" value="{{ $time }}">
+                        @endif
 
-                        <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap justify-between items-center gap-3">
-                            <div class="font-bold text-gray-900 text-sm">
-                                Editing: {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }} · {{ $date }}
-                                @if($time)
-                                    <span class="text-amber-600 font-semibold">· {{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
-                                @endif
-                                @if($selectedSubject)
-                                    <span class="px-2 py-0.5 ml-1 rounded-md bg-amber-50 text-amber-800 ring-1 ring-amber-200 text-xs font-semibold">{{ $selectedSubject->name }}</span>
-                                @endif
+                        <div class="px-5 py-3.5 border-b border-gray-100 space-y-3">
+                            <div class="flex flex-wrap justify-between items-center gap-3">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wide">Editing</span>
+                                    <span class="font-bold text-gray-900 text-sm">
+                                        {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }}
+                                    </span>
+                                    <span x-show="isSessionMoved()" x-cloak class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 ring-1 ring-sky-200 text-[11px] font-semibold">
+                                        Save করলে নতুন Date / Time-এ আপডেট (move) হয়ে যাবে
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" @click="cancelEdit()" class="erp-btn-secondary text-xs">Cancel</button>
+                                    <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm transition">Save Attendance</button>
+                                </div>
                             </div>
-                            <div class="flex items-center gap-2">
-                                <button type="button" @click="cancelEdit()" class="erp-btn-secondary text-xs">Cancel</button>
-                                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm transition">Save Attendance</button>
+
+                            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-amber-50/50 ring-1 ring-amber-200/70 p-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-600 uppercase mb-1">Class &amp; Section</label>
+                                    <select name="section_id" x-model="editSectionId" @change="switchEditSection()" class="erp-input py-1.5 text-xs bg-white">
+                                        @foreach($sections as $sec)
+                                            <option value="{{ $sec->id }}" @selected($selectedSection->id === $sec->id)>{{ $sec->name === 'None' ? $sec->schoolClass->name : $sec->schoolClass->name.' – '.$sec->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-600 uppercase mb-1">Date</label>
+                                    <input type="date" name="date" x-model="editDate" max="{{ today()->toDateString() }}" required class="erp-input py-1.5 text-xs bg-white">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-600 uppercase mb-1">Time</label>
+                                    <input type="time" name="time" x-model="editTime" required class="erp-input py-1.5 text-xs bg-white">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-gray-600 uppercase mb-1">Subject</label>
+                                    <select name="subject_id" x-model="editSubjectId" class="erp-input py-1.5 text-xs bg-white">
+                                        <option value="">All / General</option>
+                                        @foreach($classSubjects as $sub)
+                                            <option value="{{ $sub->id }}" @selected($selectedSubjectId === $sub->id)>{{ $sub->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
