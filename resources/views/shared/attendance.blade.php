@@ -181,6 +181,7 @@
         <div class="space-y-4"
              x-data="{
                  editing: @js($startEditing && $students->isNotEmpty()),
+                 showEditFields: false,
                  editSectionId: @js((string) $selectedSection->id),
                  editDate: @js($date),
                  editTime: @js($time),
@@ -202,7 +203,7 @@
                          this.syncBulk();
                      }
                  },
-                 startEdit() {
+                 startEdit(withMeta = true) {
                      this.statuses = { ...this.original };
                      this.editSectionId = this.origSectionId;
                      this.editDate = this.origDate;
@@ -210,6 +211,7 @@
                      this.editSubjectId = this.origSubjectId;
                      this.copiedNotice = '';
                      this.syncBulk();
+                     this.showEditFields = withMeta;
                      this.editing = true;
                  },
                  cancelEdit() {
@@ -219,6 +221,7 @@
                      this.editTime = this.origTime;
                      this.editSubjectId = this.origSubjectId;
                      this.copiedNotice = '';
+                     this.showEditFields = false;
                      this.editing = false;
                  },
                  switchEditSection() {
@@ -322,7 +325,7 @@
                         @if($isReadOnly)
                             <span class="px-2.5 py-1 rounded-md text-xs font-semibold bg-gray-100 text-gray-600 ring-1 ring-gray-200">Read-Only View · Marked by Teachers / Admin</span>
                         @elseif($students->isNotEmpty())
-                            <button type="button" @click="startEdit()" class="erp-btn-primary text-xs">
+                            <button type="button" @click="startEdit({{ $hasMarkedRecords ? 'true' : 'false' }})" class="erp-btn-primary text-xs">
                                 {{ $hasMarkedRecords ? 'Edit Attendance' : 'Take Attendance' }}
                             </button>
                         @endif
@@ -389,12 +392,22 @@
 
                         <div class="px-5 py-3.5 border-b border-gray-100 space-y-3">
                             <div class="flex flex-wrap justify-between items-center gap-3">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wide">Editing</span>
-                                    <span class="font-bold text-gray-900 text-sm">
+                                <div class="flex flex-wrap items-center gap-2 font-bold text-gray-900 text-sm">
+                                    <span x-show="showEditFields" x-cloak class="px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wide">Editing</span>
+                                    <span>
                                         {{ $selectedSection->name === 'None' ? $selectedSection->schoolClass->name : $selectedSection->schoolClass->name.' – '.$selectedSection->name }}
                                     </span>
-                                    <span x-show="isSessionMoved()" x-cloak class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 ring-1 ring-sky-200 text-[11px] font-semibold">
+                                    <span x-show="!showEditFields" class="inline-flex flex-wrap items-center gap-1.5">
+                                        <span class="text-gray-400">·</span>
+                                        <span>{{ $date }}</span>
+                                        @if($time)
+                                            <span class="text-amber-600 font-semibold">· {{ \Carbon\Carbon::createFromFormat('H:i', $time)->format('h:i A') }}</span>
+                                        @endif
+                                        @if($selectedSubject)
+                                            <span class="px-2 py-0.5 ml-0.5 rounded-md bg-amber-50 text-amber-800 ring-1 ring-amber-200 text-xs font-semibold">{{ $selectedSubject->name }}</span>
+                                        @endif
+                                    </span>
+                                    <span x-show="showEditFields && isSessionMoved()" x-cloak class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 ring-1 ring-sky-200 text-[11px] font-semibold">
                                         Save করলে নতুন Date / Time-এ আপডেট (move) হয়ে যাবে
                                     </span>
                                 </div>
@@ -404,7 +417,7 @@
                                 </div>
                             </div>
 
-                            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-amber-50/50 ring-1 ring-amber-200/70 p-3">
+                            <div x-show="showEditFields" x-cloak class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl bg-amber-50/50 ring-1 ring-amber-200/70 p-3">
                                 <div>
                                     <label class="block text-[11px] font-bold text-gray-600 uppercase mb-1">Class &amp; Section</label>
                                     <select name="section_id" x-model="editSectionId" @change="switchEditSection()" class="erp-input py-1.5 text-xs bg-white">
