@@ -1,105 +1,66 @@
 @extends('layouts.app')
-@section('title', 'Academics & Staff')
-@section('page_title', 'Academics, Classes, Subjects & Staff')
+@section('title', 'Classes & Subjects')
+@section('page_title', 'Classes, Sections & Subjects')
 
 @section('content')
-<div class="grid lg:grid-cols-3 gap-4">
-    <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="font-bold text-slate-900 text-sm mb-3">Add Class</h2>
-        <form action="{{ route('admin.classes.store') }}" method="POST" class="space-y-2.5">
-            @csrf
-            <input type="text" name="name" required placeholder="e.g. Class 9" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <input type="number" name="numeric_level" required min="1" max="12" placeholder="Level (1–12)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            <button class="w-full py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Add Class</button>
-        </form>
-    </div>
+@php
+    $canEditAcademics = ! auth()->user()->hasRole('super_admin');
+@endphp
 
-    <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="font-bold text-slate-900 text-sm mb-3">Add Section</h2>
-        <form action="{{ route('admin.sections.store') }}" method="POST" class="space-y-2.5">
-            @csrf
-            <select name="school_class_id" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                @foreach($classes as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach
-            </select>
-            <div class="grid grid-cols-3 gap-2">
-                <input type="text" name="name" required placeholder="Sec A" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                <input type="text" name="room" placeholder="Room" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                <input type="number" name="capacity" value="40" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <button class="w-full py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Add Section</button>
-        </form>
-    </div>
+@if($canEditAcademics)
+    <div class="grid lg:grid-cols-3 gap-4">
+        <div class="erp-card p-5">
+            <h2 class="font-bold text-gray-900 text-sm mb-3">Add Class</h2>
+            <form action="{{ route('admin.classes.store') }}" method="POST" class="space-y-2.5">
+                @csrf
+                <input type="text" name="name" required placeholder="e.g. Class 9" class="erp-input">
+                <input type="number" name="numeric_level" required min="1" max="12" placeholder="Level (1–12)" class="erp-input">
+                <button class="w-full erp-btn-primary text-xs">Add Class</button>
+            </form>
+        </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="font-bold text-slate-900 text-sm mb-3">Add Subject</h2>
-        <form action="{{ route('admin.subjects.store') }}" method="POST" class="space-y-2.5">
-            @csrf
-            <select name="school_class_id" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                @foreach($classes as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach
-            </select>
-            <div class="grid grid-cols-2 gap-2">
-                <input type="text" name="name" required placeholder="Mathematics" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                <input type="text" name="code" required placeholder="MATH-6" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <input type="number" name="full_marks" value="100" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                <input type="number" name="pass_marks" value="33" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <button class="w-full py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold">Add Subject</button>
-        </form>
-    </div>
-</div>
+        <div class="erp-card p-5">
+            <h2 class="font-bold text-gray-900 text-sm mb-3">Add Section</h2>
+            <form action="{{ route('admin.sections.store') }}" method="POST" class="space-y-2.5">
+                @csrf
+                <select name="school_class_id" required class="erp-input">
+                    @foreach($classes as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach
+                </select>
+                <div class="grid grid-cols-3 gap-2">
+                    <input type="text" name="name" required placeholder="Sec A" class="erp-input">
+                    <input type="text" name="room" placeholder="Room" class="erp-input">
+                    <input type="number" name="capacity" value="40" required class="erp-input">
+                </div>
+                <button class="w-full erp-btn-primary text-xs">Add Section</button>
+            </form>
+        </div>
 
-<div class="grid lg:grid-cols-2 gap-5">
-    <div class="erp-card p-5">
-        <h2 class="font-bold text-gray-900 text-sm mb-3">Add Staff / Teacher</h2>
-        <form action="{{ route('admin.staff.store') }}" method="POST" autocomplete="off" class="grid sm:grid-cols-2 gap-2.5">
-            @csrf
-            <input type="text" name="name" required placeholder="Full Name" autocomplete="off" class="erp-input">
-            <input type="text" name="employee_no" required placeholder="Employee ID (T1005)" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" class="erp-input">
-            <input type="text" name="designation" required placeholder="Designation" autocomplete="off" class="erp-input">
-            <input type="text" name="phone" required placeholder="Phone" autocomplete="off" class="erp-input">
-            <input type="number" name="basic_salary" required placeholder="Basic Salary" autocomplete="off" class="erp-input">
-            <select name="role" class="erp-input">
-                <option value="teacher">Teacher</option>
-                <option value="accountant">Accountant</option>
-                <option value="librarian">Librarian</option>
-                <option value="admin">Admin</option>
-            </select>
-            <x-password-input name="password" minlength="8" placeholder="Password (8+)" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" class="rounded-lg border-gray-300 py-2" />
-            <button class="rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 shadow-sm">Create Staff</button>
-        </form>
+        <div class="erp-card p-5">
+            <h2 class="font-bold text-gray-900 text-sm mb-3">Add Subject</h2>
+            <form action="{{ route('admin.subjects.store') }}" method="POST" class="space-y-2.5">
+                @csrf
+                <select name="school_class_id" required class="erp-input">
+                    @foreach($classes as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach
+                </select>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="text" name="name" required placeholder="Mathematics" class="erp-input">
+                    <input type="text" name="code" required placeholder="MATH-6" class="erp-input font-mono uppercase">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" name="full_marks" value="100" required class="erp-input" placeholder="Full Marks">
+                    <input type="number" name="pass_marks" value="33" required class="erp-input" placeholder="Pass Marks">
+                </div>
+                <button class="w-full erp-btn-primary text-xs">Add Subject</button>
+            </form>
+        </div>
     </div>
-
-    <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="font-bold text-slate-900 mb-3">Assign Teacher to Section &amp; Subject</h2>
-        <form action="{{ route('admin.assignments.store') }}" method="POST" class="grid sm:grid-cols-2 gap-2.5">
-            @csrf
-            <select name="employee_id" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                @foreach($employees as $emp)<option value="{{ $emp->id }}">{{ $emp->user->name }} ({{ $emp->employee_no }})</option>@endforeach
-            </select>
-            <select name="section_id" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                @foreach($classes as $c)
-                    @foreach($c->sections as $s)
-                        <option value="{{ $s->id }}">{{ $c->name }} – {{ $s->name }}</option>
-                    @endforeach
-                @endforeach
-            </select>
-            <select name="subject_id" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
-                <option value="">All / Class Teacher</option>
-                @foreach($classes as $c)
-                    @foreach($c->subjects as $sub)
-                        <option value="{{ $sub->id }}">{{ $c->name }}: {{ $sub->name }}</option>
-                    @endforeach
-                @endforeach
-            </select>
-            <label class="flex items-center gap-2 text-xs text-slate-700 px-2"><input type="checkbox" name="is_class_teacher" value="1"> Class Teacher</label>
-            <button class="sm:col-span-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold py-2">Save Assignment</button>
-        </form>
+@else
+    <div class="rounded-xl bg-gray-100 ring-1 ring-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600">
+        Read-Only View — Super Admin cannot create, edit, or delete classes, sections, or subjects.
     </div>
-</div>
+@endif
 
-<div class="bg-white rounded-2xl border border-slate-200 p-5" x-data="{
+<div class="erp-card p-5" x-data="{
     secOpen: false,
     secUpdateUrl: '',
     secDeleteUrl: '',
@@ -151,16 +112,25 @@
         this.subOpen = true;
     }
 }">
-    <h2 class="font-bold text-slate-900 mb-3">Classes Overview</h2>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+            <h2 class="font-bold text-gray-900 text-sm">Classes Overview ({{ $classes->count() }})</h2>
+            @if($canEditAcademics)
+                <p class="text-xs text-gray-500 mt-0.5">Click any Section or Subject chip to edit or delete it.</p>
+            @endif
+        </div>
+        <div class="flex gap-2">
+            <a href="{{ route('admin.staff') }}" class="erp-btn-secondary text-xs">Go to Staff →</a>
+            <a href="{{ route('admin.timetable') }}" class="erp-btn-secondary text-xs">Go to Routine →</a>
+        </div>
+    </div>
+
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-        @php
-            $canEditAcademics = ! auth()->user()->hasRole('super_admin');
-        @endphp
         @foreach($classes as $c)
-            <div class="border border-slate-200 rounded-xl p-4 space-y-3">
-                <div class="font-bold text-slate-900">{{ $c->name }}</div>
-                <div class="space-y-1">
-                    <div class="text-[11px] font-semibold uppercase text-slate-400">Sections</div>
+            <div class="border border-gray-200 rounded-xl p-4 space-y-3 bg-gray-50/30">
+                <div class="font-bold text-gray-900 text-base">{{ $c->name }}</div>
+                <div class="space-y-1.5">
+                    <div class="text-[11px] font-semibold uppercase text-gray-400">Sections</div>
                     <div class="flex flex-wrap gap-1.5">
                         @forelse($c->sections as $s)
                             @php
@@ -174,19 +144,19 @@
                                 ];
                             @endphp
                             @if($canEditAcademics)
-                                <button type="button" @click="openSec(@js($secPayload))" class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-amber-100 text-xs text-slate-700 hover:text-amber-800 font-medium transition">
-                                    {{ $s->name }} <span class="text-slate-400">✎</span>
+                                <button type="button" @click="openSec(@js($secPayload))" class="px-2.5 py-1 rounded-md bg-white ring-1 ring-gray-200 hover:bg-amber-100 hover:ring-amber-300 text-xs text-gray-700 hover:text-amber-800 font-medium transition">
+                                    {{ $s->name }} <span class="text-gray-400">✎</span>
                                 </button>
                             @else
-                                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-xs text-slate-700 font-medium">{{ $s->name }}</span>
+                                <span class="px-2.5 py-1 rounded-md bg-white ring-1 ring-gray-200 text-xs text-gray-700 font-medium">{{ $s->name }}</span>
                             @endif
                         @empty
-                            <span class="text-xs text-slate-400">None</span>
+                            <span class="text-xs text-gray-400">None</span>
                         @endforelse
                     </div>
                 </div>
-                <div class="space-y-1">
-                    <div class="text-[11px] font-semibold uppercase text-slate-400">Subjects</div>
+                <div class="space-y-1.5">
+                    <div class="text-[11px] font-semibold uppercase text-gray-400">Subjects ({{ $c->subjects->count() }})</div>
                     <div class="flex flex-wrap gap-1.5">
                         @forelse($c->subjects as $sub)
                             @php
@@ -201,14 +171,14 @@
                                 ];
                             @endphp
                             @if($canEditAcademics)
-                                <button type="button" @click="openSub(@js($subPayload))" class="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 ring-1 ring-amber-200 text-xs text-amber-800 font-medium transition">
+                                <button type="button" @click="openSub(@js($subPayload))" class="px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 ring-1 ring-amber-200 text-xs text-amber-800 font-medium transition">
                                     {{ $sub->name }} <span class="text-amber-500">✎</span>
                                 </button>
                             @else
-                                <span class="px-2 py-0.5 rounded-md bg-slate-50 ring-1 ring-slate-200 text-xs text-slate-700">{{ $sub->name }}</span>
+                                <span class="px-2.5 py-1 rounded-md bg-white ring-1 ring-gray-200 text-xs text-gray-700">{{ $sub->name }}</span>
                             @endif
                         @empty
-                            <span class="text-xs text-slate-400">None</span>
+                            <span class="text-xs text-gray-400">None</span>
                         @endforelse
                     </div>
                 </div>

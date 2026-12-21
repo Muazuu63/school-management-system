@@ -23,6 +23,13 @@ class AcademicController extends Controller
         return view('admin.academics', [
             'years' => AcademicYear::query()->orderByDesc('starts_on')->get(),
             'classes' => SchoolClass::query()->with(['sections', 'subjects'])->orderBy('sort_order')->get(),
+        ]);
+    }
+
+    public function staff(): View
+    {
+        return view('admin.staff', [
+            'classes' => SchoolClass::query()->with(['sections', 'subjects'])->orderBy('sort_order')->get(),
             'employees' => Employee::query()->with('user:id,name,login,role,is_active')->orderBy('employee_no')->get(),
             'assignments' => TeacherAssignment::query()
                 ->with(['employee.user:id,name', 'schoolClass:id,name', 'section:id,name', 'subject:id,name'])
