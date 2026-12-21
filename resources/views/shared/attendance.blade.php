@@ -270,7 +270,7 @@
              }">
 
             @if(! empty($savedSessions))
-                <div class="erp-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div x-show="!editing" @if($startEditing && $students->isNotEmpty()) x-cloak @endif class="erp-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="font-semibold text-gray-500 uppercase">Saved Times ({{ $date }}):</span>
                         @foreach($savedSessions as $sess)
