@@ -38,11 +38,88 @@ class AdminClassStaffRoutineTest extends TestCase
             ->assertSee('Create Staff')
             ->assertSee('Staff Directory');
 
-        // Routine page with + Create Routine button
+        // Routine page with Full Routine Builder + Raw Data Import + Single Period
         $this->actingAs($admin)->get('/admin/timetable')
             ->assertOk()
-            ->assertSee('+ Create Routine')
-            ->assertSee('Create Class Routine Period');
+            ->assertSee('+ Create Full Routine')
+            ->assertSee('+ Raw Data Import')
+            ->assertSee('Create Full Class Routine at Once')
+            ->assertSee('Import Class Routine from Raw Data');
+    }
+
+    public function test_admin_can_bulk_create_full_routine_and_detects_clashes_atomically(): void
+    {
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+        $superAdmin = User::query()->where('login', 'superadmin')->firstOrFail();
+        $sec = Section::query()->where('name', 'B')->whereHas('schoolClass', fn ($q) => $q->where('name', 'Class 6'))->firstOrFail();
+        $subjects = Subject::query()->where('school_class_id', $sec->school_class_id)->take(2)->get();
+        $teacher = User::query()->where('login', 'T1002')->firstOrFail()->employee;
+
+        // Valid batch saves cleanly (use late afternoon slot to avoid seeded classes)
+        $this->actingAs($admin)->post('/admin/timetable/bulk-import', [
+            'section_id' => $sec->id,
+            'replace_existing' => '1',
+            'periods' => [
+                [
+                    'day_of_week' => 'Wednesday',
+                    'start_time' => '15:00',
+                    'end_time' => '15:45',
+                    'subject_id' => $subjects[0]->id,
+                    'employee_id' => $teacher->id,
+                    'room' => 'R-901',
+                ],
+                [
+                    'day_of_week' => 'Wednesday',
+                    'start_time' => '15:45',
+                    'end_time' => '16:30',
+                    'subject_id' => $subjects[1]->id,
+                    'employee_id' => $teacher->id,
+                    'room' => 'R-901',
+                ],
+            ],
+        ])->assertRedirect(route('admin.timetable', ['section_id' => $sec->id]))
+            ->assertSessionHas('ok');
+
+        $this->assertSame(2, Timetable::query()->where('section_id', $sec->id)->where('day_of_week', 'Wednesday')->count());
+
+        // Overlapping batch rolls back atomically
+        $this->actingAs($admin)->post('/admin/timetable/bulk-import', [
+            'section_id' => $sec->id,
+            'periods' => [
+                [
+                    'day_of_week' => 'Thursday',
+                    'start_time' => '15:00',
+                    'end_time' => '15:45',
+                    'subject_id' => $subjects[0]->id,
+                    'employee_id' => $teacher->id,
+                    'room' => 'R-902',
+                ],
+                [
+                    'day_of_week' => 'Thursday',
+                    'start_time' => '15:15',
+                    'end_time' => '16:00',
+                    'subject_id' => $subjects[1]->id,
+                    'employee_id' => $teacher->id,
+                    'room' => 'R-902',
+                ],
+            ],
+        ])->assertSessionHas('error');
+
+        $this->assertSame(0, Timetable::query()->where('section_id', $sec->id)->where('day_of_week', 'Thursday')->count());
+
+        // Super Admin strictly blocked
+        $this->actingAs($superAdmin)->post('/admin/timetable/bulk-import', [
+            'section_id' => $sec->id,
+            'periods' => [
+                [
+                    'day_of_week' => 'Thursday',
+                    'start_time' => '14:00',
+                    'end_time' => '14:45',
+                    'subject_id' => $subjects[0]->id,
+                    'employee_id' => $teacher->id,
+                ],
+            ],
+        ])->assertForbidden();
     }
 
     public function test_super_admin_is_read_only_for_classes_staff_and_routine(): void
@@ -66,7 +143,8 @@ class AdminClassStaffRoutineTest extends TestCase
         $this->actingAs($superAdmin)->get('/admin/timetable')
             ->assertOk()
             ->assertSee('Read-Only View')
-            ->assertDontSee('+ Create Routine');
+            ->assertDontSee('+ Create Full Routine')
+            ->assertDontSee('+ Raw Data Import');
 
         $this->actingAs($superAdmin)->post('/admin/timetable', [
             'section_id' => $sec->id,

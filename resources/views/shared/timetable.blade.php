@@ -8,22 +8,298 @@
 @endphp
 
 @if($mode === 'admin')
+    @php
+        $subjectListJson = $subjects->map(fn ($s) => [
+            'id' => (string) $s->id,
+            'class_id' => (int) $s->school_class_id,
+            'name' => $s->name,
+            'code' => strtoupper($s->code),
+        ])->values();
+
+        $teacherListJson = $teachers->map(fn ($t) => [
+            'id' => (string) $t->id,
+            'name' => $t->user?->name ?? 'Teacher',
+            'emp_no' => strtoupper($t->employee_no ?? ''),
+        ])->values();
+
+        $defaultSecId = (string) (old('section_id') ?? $selectedSectionId ?? $sections->first()?->id ?? '');
+    @endphp
+
     <div x-data="{
-        createOpen: {{ $errors->any() || session('error') ? 'true' : 'false' }},
-        secId: @js((string) (old('section_id') ?? $selectedSectionId ?? $sections->first()?->id ?? '')),
-        subId: @js((string) old('subject_id', '')),
+        // Shared lookups
+        days: @js($days),
         sectionClassMap: @js($sections->pluck('school_class_id', 'id')),
-        allSubjects: @js($subjects->map(fn ($s) => ['id' => (string) $s->id, 'class_id' => (int) $s->school_class_id, 'name' => $s->name])->values()),
-        filteredSubjects() {
-            const clsId = this.sectionClassMap[this.secId];
-            if (!clsId) return this.allSubjects;
+        sectionLabelMap: @js($sections->mapWithKeys(fn ($s) => [$s->id => $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name])),
+        allSubjects: @js($subjectListJson),
+        allTeachers: @js($teacherListJson),
+
+        // Single period modal
+        createOpen: false,
+        secId: @js($defaultSecId),
+        subId: @js((string) old('subject_id', '')),
+
+        // Full routine builder modal
+        fullOpen: false,
+        fullSecId: @js($defaultSecId),
+        fullReplace: false,
+        fullRows: [],
+
+        // Raw data 2-step import modal
+        rawOpen: false,
+        rawStep: 1,
+        rawSecId: @js($defaultSecId),
+        rawDefaultTeacherId: @js((string) ($teachers->first()?->id ?? '')),
+        rawDefaultRoom: '',
+        rawText: '',
+        rawRows: [],
+        rawError: '',
+        rawReplace: false,
+
+        subjectsFor(sectionId) {
+            const clsId = this.sectionClassMap[sectionId];
+            if (!clsId) return [];
             return this.allSubjects.filter(s => s.class_id === Number(clsId));
         },
         onSectionChange() {
-            const allowed = this.filteredSubjects().map(s => s.id);
+            const allowed = this.subjectsFor(this.secId).map(s => s.id);
             if (!allowed.includes(this.subId)) {
                 this.subId = allowed[0] || '';
             }
+        },
+        onFullSectionChange() {
+            const allowed = this.subjectsFor(this.fullSecId).map(s => s.id);
+            this.fullRows.forEach(r => {
+                if (!allowed.includes(String(r.subject_id))) {
+                    r.subject_id = allowed[0] || '';
+                }
+            });
+        },
+        openFullBuilder() {
+            this.fullSecId = this.fullSecId || @js($defaultSecId);
+            if (this.fullRows.length === 0) {
+                const subs = this.subjectsFor(this.fullSecId);
+                const defTeacher = String(this.allTeachers[0]?.id || '');
+                const presets = [
+                    ['09:00', '09:45'],
+                    ['09:45', '10:30'],
+                    ['10:30', '11:15'],
+                    ['11:30', '12:15'],
+                    ['12:15', '13:00'],
+                ];
+                this.fullRows = presets.map((slot, idx) => ({
+                    uid: Date.now() + idx + Math.random(),
+                    day_of_week: this.days[0] || 'Saturday',
+                    start_time: slot[0],
+                    end_time: slot[1],
+                    subject_id: subs[idx]?.id || subs[0]?.id || '',
+                    employee_id: defTeacher,
+                    room: '',
+                }));
+            }
+            this.fullOpen = true;
+        },
+        addFullRow() {
+            const last = this.fullRows[this.fullRows.length - 1];
+            const subs = this.subjectsFor(this.fullSecId);
+            let nextStart = '09:00';
+            let nextEnd = '09:45';
+            if (last && last.end_time) {
+                nextStart = last.end_time;
+                const [h, m] = last.end_time.split(':').map(Number);
+                const total = h * 60 + m + 45;
+                const nh = String(Math.floor(total / 60) % 24).padStart(2, '0');
+                const nm = String(total % 60).padStart(2, '0');
+                nextEnd = nh + ':' + nm;
+            }
+            this.fullRows.push({
+                uid: Date.now() + Math.random(),
+                day_of_week: last?.day_of_week || this.days[0] || 'Saturday',
+                start_time: nextStart,
+                end_time: nextEnd,
+                subject_id: subs[0]?.id || '',
+                employee_id: last?.employee_id || String(this.allTeachers[0]?.id || ''),
+                room: last?.room || '',
+            });
+        },
+        removeFullRow(idx) {
+            this.fullRows.splice(idx, 1);
+        },
+        copyDayForFull(targetDay) {
+            if (this.fullRows.length === 0) return;
+            const srcDay = this.fullRows[this.fullRows.length - 1].day_of_week;
+            const srcRows = this.fullRows.filter(r => r.day_of_week === srcDay);
+            srcRows.forEach((r, idx) => {
+                this.fullRows.push({
+                    uid: Date.now() + idx + Math.random(),
+                    day_of_week: targetDay,
+                    start_time: r.start_time,
+                    end_time: r.end_time,
+                    subject_id: r.subject_id,
+                    employee_id: r.employee_id,
+                    room: r.room,
+                });
+            });
+        },
+
+        // ===== Raw Data Parser =====
+        openRawImport() {
+            this.rawError = '';
+            this.rawStep = 1;
+            this.rawOpen = true;
+        },
+        normalizeDay(token) {
+            const t = (token || '').trim().toLowerCase();
+            const map = {
+                'sat': 'Saturday', 'saturday': 'Saturday', 'শনি': 'Saturday', 'শনিবার': 'Saturday',
+                'sun': 'Sunday', 'sunday': 'Sunday', 'রবি': 'Sunday', 'রবিবার': 'Sunday',
+                'mon': 'Monday', 'monday': 'Monday', 'সোম': 'Monday', 'সোমবার': 'Monday',
+                'tue': 'Tuesday', 'tues': 'Tuesday', 'tuesday': 'Tuesday', 'মঙ্গল': 'Tuesday', 'মঙ্গলবার': 'Tuesday',
+                'wed': 'Wednesday', 'wednesday': 'Wednesday', 'বুধ': 'Wednesday', 'বুধবার': 'Wednesday',
+                'thu': 'Thursday', 'thur': 'Thursday', 'thurs': 'Thursday', 'thursday': 'Thursday', 'বৃহঃ': 'Thursday', 'বৃহস্পতি': 'Thursday', 'বৃহস্পতিবার': 'Thursday',
+            };
+            return map[t] || null;
+        },
+        normalizeTime(raw) {
+            const s = (raw || '').trim().toUpperCase().replace('.', ':');
+            const m = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/);
+            if (!m) return null;
+            let h = parseInt(m[1], 10);
+            const min = m[2];
+            const ampm = m[3];
+            if (ampm === 'PM' && h < 12) h += 12;
+            if (ampm === 'AM' && h === 12) h = 0;
+            if (h > 23) return null;
+            return String(h).padStart(2, '0') + ':' + min;
+        },
+        matchSubjectId(token, sectionId) {
+            const q = (token || '').trim().toLowerCase();
+            if (!q) return '';
+            const subs = this.subjectsFor(sectionId);
+            const exact = subs.find(s => s.name.toLowerCase() === q || s.code.toLowerCase() === q);
+            if (exact) return exact.id;
+            const partial = subs.find(s => s.name.toLowerCase().includes(q) || q.includes(s.name.toLowerCase()));
+            return partial ? partial.id : '';
+        },
+        matchTeacherId(token) {
+            const q = (token || '').trim().toLowerCase();
+            if (!q) return String(this.rawDefaultTeacherId || '');
+            const exact = this.allTeachers.find(t => t.name.toLowerCase() === q || t.emp_no.toLowerCase() === q);
+            if (exact) return exact.id;
+            const partial = this.allTeachers.find(t => t.name.toLowerCase().includes(q));
+            return partial ? partial.id : String(this.rawDefaultTeacherId || '');
+        },
+        parseRawRoutine() {
+            this.rawError = '';
+            if (!this.rawSecId) {
+                this.rawError = 'Please select a Class & Section first.';
+                return;
+            }
+            const lines = (this.rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (lines.length === 0) {
+                this.rawError = 'Please paste at least one routine line.';
+                return;
+            }
+
+            const rows = [];
+            const skipped = [];
+            let lastDay = this.days[0] || 'Saturday';
+
+            lines.forEach((line, idx) => {
+                // Normalize separators: | , tab or spaced dash
+                let parts = line.split(/[\t|,]+/).map(p => p.trim()).filter(Boolean);
+
+                // Fallback: space-separated like &quot;Sunday 09:00-09:45 Bangla&quot;
+                if (parts.length === 1) {
+                    const spaceMatch = line.match(/^(\S+)\s+(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?\s*[-–—]\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s+(.+)$/i);
+                    if (spaceMatch) {
+                        parts = [spaceMatch[1], spaceMatch[2], spaceMatch[3]];
+                    }
+                }
+
+                let day = null;
+                let start = null;
+                let end = null;
+                let subToken = '';
+                let teacherToken = '';
+                let room = this.rawDefaultRoom || '';
+
+                if (parts.length >= 2) {
+                    const maybeDay = this.normalizeDay(parts[0]);
+                    let cursor = 0;
+                    if (maybeDay) {
+                        day = maybeDay;
+                        lastDay = maybeDay;
+                        cursor = 1;
+                    } else {
+                        day = lastDay;
+                    }
+
+                    const timePart = parts[cursor] || '';
+                    const rangeMatch = timePart.match(/^(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)$/i);
+                    if (rangeMatch) {
+                        start = this.normalizeTime(rangeMatch[1]);
+                        end = this.normalizeTime(rangeMatch[2]);
+                        cursor++;
+                    } else {
+                        const s = this.normalizeTime(timePart);
+                        const e = this.normalizeTime(parts[cursor + 1] || '');
+                        if (s && e) {
+                            start = s;
+                            end = e;
+                            cursor += 2;
+                        }
+                    }
+
+                    subToken = parts[cursor] || '';
+                    teacherToken = parts[cursor + 1] || '';
+                    if (parts[cursor + 2]) {
+                        room = parts[cursor + 2];
+                    }
+                }
+
+                if (!start || !end) {
+                    skipped.push('Line ' + (idx + 1));
+                    return;
+                }
+
+                rows.push({
+                    uid: Date.now() + idx + Math.random(),
+                    day_of_week: day || lastDay,
+                    start_time: start,
+                    end_time: end,
+                    subject_id: this.matchSubjectId(subToken, this.rawSecId),
+                    raw_subject: subToken,
+                    employee_id: this.matchTeacherId(teacherToken),
+                    room: room,
+                });
+            });
+
+            if (rows.length === 0) {
+                this.rawError = 'Could not parse any valid routine lines. Example: Sunday | 09:00-09:45 | Bangla | Farzana Akter | 101';
+                return;
+            }
+            if (skipped.length > 0) {
+                this.rawError = skipped.length + ' line(s) skipped (' + skipped.join(', ') + '). Please review below.';
+            }
+            this.rawRows = rows;
+            this.rawStep = 2;
+        },
+        addRawRow() {
+            const subs = this.subjectsFor(this.rawSecId);
+            const last = this.rawRows[this.rawRows.length - 1];
+            this.rawRows.push({
+                uid: Date.now() + Math.random(),
+                day_of_week: last?.day_of_week || this.days[0] || 'Saturday',
+                start_time: last?.end_time || '09:00',
+                end_time: '10:30',
+                subject_id: subs[0]?.id || '',
+                raw_subject: '',
+                employee_id: String(this.rawDefaultTeacherId || this.allTeachers[0]?.id || ''),
+                room: this.rawDefaultRoom || '',
+            });
+        },
+        removeRawRow(idx) {
+            this.rawRows.splice(idx, 1);
         }
     }" class="space-y-4">
         <div class="erp-card p-4 flex flex-wrap justify-between items-center gap-3">
@@ -40,22 +316,292 @@
             </form>
 
             @if($isAdminEditor)
-                <button type="button" @click="createOpen = true; onSectionChange()" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm transition inline-flex items-center gap-1.5">
-                    + Create Routine
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="openFullBuilder()" class="erp-btn-primary text-xs py-2 px-3.5 inline-flex items-center gap-1.5">
+                        + Create Full Routine
+                    </button>
+                    <button type="button" @click="openRawImport()" class="rounded-lg bg-emerald-600 px-3.5 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm transition inline-flex items-center gap-1.5">
+                        + Raw Data Import
+                    </button>
+                    <button type="button" @click="createOpen = true; onSectionChange()" class="erp-btn-secondary text-xs py-2 px-3">
+                        + Add Single Period
+                    </button>
+                </div>
             @else
                 <span class="px-2.5 py-1 rounded-md bg-gray-100 ring-1 ring-gray-200 text-xs font-semibold text-gray-600">Read-Only View</span>
             @endif
         </div>
 
         @if($isAdminEditor)
-            <!-- Create Routine Modal -->
+            <!-- OPTION 1: Full Class Routine Builder Modal -->
+            <div x-show="fullOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="fullOpen = false">
+                <div @click.outside="fullOpen = false" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70 shrink-0">
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Batch Routine Builder</div>
+                            <h2 class="text-base font-bold text-gray-900">Create Full Class Routine at Once</h2>
+                        </div>
+                        <button type="button" @click="fullOpen = false" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 text-lg leading-none">×</button>
+                    </div>
+
+                    <form action="{{ route('admin.timetable.bulk-import') }}" method="POST" class="flex flex-col flex-1 min-h-0">
+                        @csrf
+                        <div class="p-5 space-y-4 overflow-y-auto flex-1">
+                            <div class="flex flex-wrap items-end justify-between gap-3 bg-amber-50/60 ring-1 ring-amber-200 rounded-xl p-3.5">
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section *</label>
+                                        <select name="section_id" x-model="fullSecId" @change="onFullSectionChange()" required class="erp-input py-1.5 text-xs min-w-[180px]">
+                                            @foreach($sections as $s)
+                                                <option value="{{ $s->id }}">{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <label class="flex items-center gap-2 text-xs text-gray-700 pb-1.5 cursor-pointer">
+                                        <input type="checkbox" name="replace_existing" value="1" x-model="fullReplace" class="accent-rose-600">
+                                        <span><strong>Replace</strong> existing routine for this class</span>
+                                    </label>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" @click="addFullRow()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-500">
+                                        + Add Period Row
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Copy last day helper -->
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span class="text-gray-500 font-semibold mr-1">Quick copy last day to:</span>
+                                <template x-for="d in days" :key="d">
+                                    <button type="button" @click="copyDayForFull(d)" class="px-2 py-0.5 rounded-md bg-gray-100 hover:bg-amber-100 text-gray-700 hover:text-amber-800 font-medium transition" x-text="'+ ' + d.slice(0,3)"></button>
+                                </template>
+                            </div>
+
+                            <div class="border border-gray-200 rounded-xl overflow-x-auto">
+                                <table class="w-full text-xs">
+                                    <thead class="bg-gray-50 text-gray-500 uppercase border-b border-gray-200">
+                                        <tr>
+                                            <th class="px-2.5 py-2 text-center w-10">#</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[125px]">Day *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[110px]">Start *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[110px]">End *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[170px]">Subject *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[160px]">Teacher *</th>
+                                            <th class="px-2.5 py-2 text-left w-24">Room</th>
+                                            <th class="px-2 py-2 w-8"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        <template x-for="(row, idx) in fullRows" :key="row.uid">
+                                            <tr>
+                                                <td class="px-2 py-2 text-center font-bold text-gray-500" x-text="idx + 1"></td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][day_of_week]'" x-model="row.day_of_week" required class="erp-input py-1.5 text-xs">
+                                                        <template x-for="d in days" :key="d">
+                                                            <option :value="d" :selected="d === row.day_of_week" x-text="d"></option>
+                                                        </template>
+                                                    </select>
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <input type="time" :name="'periods[' + idx + '][start_time]'" x-model="row.start_time" required class="erp-input py-1.5 text-xs">
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <input type="time" :name="'periods[' + idx + '][end_time]'" x-model="row.end_time" required class="erp-input py-1.5 text-xs">
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][subject_id]'" x-model="row.subject_id" required class="erp-input py-1.5 text-xs">
+                                                        <option value="">Select subject...</option>
+                                                        <template x-for="sub in subjectsFor(fullSecId)" :key="sub.id">
+                                                            <option :value="sub.id" :selected="sub.id === String(row.subject_id)" x-text="sub.name"></option>
+                                                        </template>
+                                                    </select>
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][employee_id]'" x-model="row.employee_id" required class="erp-input py-1.5 text-xs">
+                                                        <template x-for="t in allTeachers" :key="t.id">
+                                                            <option :value="t.id" :selected="t.id === String(row.employee_id)" x-text="t.name"></option>
+                                                        </template>
+                                                    </select>
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <input type="text" :name="'periods[' + idx + '][room]'" x-model="row.room" placeholder="Room" class="erp-input py-1.5 text-xs">
+                                                </td>
+                                                <td class="px-2 py-2 text-center">
+                                                    <button type="button" @click="removeFullRow(idx)" class="text-rose-500 hover:text-rose-700 font-bold text-sm">×</button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="px-6 py-4 border-t border-gray-100 bg-gray-50/70 flex justify-between items-center shrink-0">
+                            <span class="text-xs text-gray-500">Total periods: <strong class="text-gray-900" x-text="fullRows.length"></strong></span>
+                            <div class="flex gap-2">
+                                <button type="button" @click="fullOpen = false" class="erp-btn-secondary text-xs">Cancel</button>
+                                <button type="submit" :disabled="fullRows.length === 0" class="erp-btn-primary text-xs disabled:opacity-50">Save Full Routine</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- OPTION 2: 2-Step Raw Data Routine Import Modal -->
+            <div x-show="rawOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="rawOpen = false">
+                <div @click.outside="rawOpen = false" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70 shrink-0">
+                        <div>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600" x-text="rawStep === 1 ? 'Step 1 of 2 · Class & Raw Routine Input' : 'Step 2 of 2 · Review, Match & Save Routine'"></div>
+                            <h2 class="text-base font-bold text-gray-900 mt-0.5">
+                                <span x-show="rawStep === 1">Import Class Routine from Raw Data</span>
+                                <span x-show="rawStep === 2" x-cloak>Confirm Parsed Routine Periods</span>
+                            </h2>
+                        </div>
+                        <button type="button" @click="rawOpen = false" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 text-lg leading-none">×</button>
+                    </div>
+
+                    <!-- Step 1 -->
+                    <div x-show="rawStep === 1" class="p-6 space-y-4 overflow-y-auto">
+                        <div x-show="rawError" x-cloak class="rounded-lg bg-rose-50 ring-1 ring-rose-200 text-rose-700 px-3.5 py-2.5 text-xs font-medium" x-text="rawError"></div>
+
+                        <div class="grid sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section *</label>
+                                <select x-model="rawSecId" class="erp-input">
+                                    @foreach($sections as $s)
+                                        <option value="{{ $s->id }}">{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Default Teacher</label>
+                                <select x-model="rawDefaultTeacherId" class="erp-input">
+                                    @foreach($teachers as $t)
+                                        <option value="{{ $t->id }}">{{ $t->user->name }} ({{ $t->employee_no }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Default Room (Opt)</label>
+                                <input type="text" x-model="rawDefaultRoom" placeholder="e.g. 101" class="erp-input">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Paste Raw Routine Data (One period per line) *</label>
+                            <textarea x-model="rawText" rows="9" class="erp-input font-mono text-xs"
+                                      placeholder="Sunday | 09:00-09:45 | বাংলা | Farzana Akter | 101&#10;Sunday | 09:45-10:30 | English&#10;Monday, 09:00-09:45, গণিত, Farzana Akter&#10;রবিবার 10:30-11:15 Science"></textarea>
+                            <p class="text-[11px] text-gray-500 mt-1.5">
+                                সাপোর্ট করে: <code>Day | Start-End | Subject | Teacher | Room</code>, কমা, ট্যাব (Excel কপি-পেস্ট), এবং বাংলা দিন (<code>শনিবার, রবিবার, সোমবার, মঙ্গলবার, বুধবার, বৃহস্পতিবার</code>)। দিন বাদ দিলে আগের দিনেরটাই ধরে নেবে।
+                            </p>
+                        </div>
+
+                        <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                            <button type="button" @click="rawOpen = false" class="erp-btn-secondary text-xs">Cancel</button>
+                            <button type="button" @click="parseRawRoutine()" class="erp-btn-primary text-xs">Parse &amp; Preview →</button>
+                        </div>
+                    </div>
+
+                    <!-- Step 2 -->
+                    <form x-show="rawStep === 2" x-cloak action="{{ route('admin.timetable.bulk-import') }}" method="POST" class="flex flex-col flex-1 min-h-0">
+                        @csrf
+                        <input type="hidden" name="section_id" :value="rawSecId">
+
+                        <div class="p-5 space-y-3 overflow-y-auto flex-1">
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50/70 ring-1 ring-amber-200 rounded-lg px-3.5 py-2.5 text-xs">
+                                <span>
+                                    Importing <strong class="text-gray-900" x-text="rawRows.length"></strong> period(s) into
+                                    <strong class="text-amber-800" x-text="sectionLabelMap[rawSecId] || ''"></strong>
+                                </span>
+                                <div class="flex items-center gap-3">
+                                    <label class="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
+                                        <input type="checkbox" name="replace_existing" value="1" x-model="rawReplace" class="accent-rose-600">
+                                        <span>Replace existing routine</span>
+                                    </label>
+                                    <button type="button" @click="addRawRow()" class="font-semibold text-emerald-700 hover:underline">+ Add Row</button>
+                                </div>
+                            </div>
+
+                            <div x-show="rawError" x-cloak class="rounded-lg bg-amber-50 ring-1 ring-amber-300 text-amber-800 px-3.5 py-2 text-xs" x-text="rawError"></div>
+
+                            <div class="border border-gray-200 rounded-xl overflow-x-auto">
+                                <table class="w-full text-xs">
+                                    <thead class="bg-gray-50 text-gray-500 uppercase border-b border-gray-200">
+                                        <tr>
+                                            <th class="px-2.5 py-2 text-center w-10">#</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[125px]">Day *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[110px]">Start *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[110px]">End *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[180px]">Subject *</th>
+                                            <th class="px-2.5 py-2 text-left min-w-[160px]">Teacher *</th>
+                                            <th class="px-2.5 py-2 text-left w-24">Room</th>
+                                            <th class="px-2 py-2 w-8"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        <template x-for="(row, idx) in rawRows" :key="row.uid">
+                                            <tr :class="!row.subject_id ? 'bg-amber-50/60' : ''">
+                                                <td class="px-2 py-2 text-center font-bold text-gray-500" x-text="idx + 1"></td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][day_of_week]'" x-model="row.day_of_week" required class="erp-input py-1.5 text-xs">
+                                                        <template x-for="d in days" :key="d">
+                                                            <option :value="d" :selected="d === row.day_of_week" x-text="d"></option>
+                                                        </template>
+                                                    </select>
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <input type="time" :name="'periods[' + idx + '][start_time]'" x-model="row.start_time" required class="erp-input py-1.5 text-xs">
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <input type="time" :name="'periods[' + idx + '][end_time]'" x-model="row.end_time" required class="erp-input py-1.5 text-xs">
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][subject_id]'" x-model="row.subject_id" required class="erp-input py-1.5 text-xs">
+                                                        <option value="">Select subject...</option>
+                                                        <template x-for="sub in subjectsFor(rawSecId)" :key="sub.id">
+                                                            <option :value="sub.id" :selected="sub.id === String(row.subject_id)" x-text="sub.name"></option>
+                                                        </template>
+                                                    </select>
+                                                    <div x-show="!row.subject_id && row.raw_subject" class="text-[10px] text-amber-700 mt-0.5" x-text="'Parsed: ' + row.raw_subject"></div>
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][employee_id]'" x-model="row.employee_id" required class="erp-input py-1.5 text-xs">
+                                                        <template x-for="t in allTeachers" :key="t.id">
+                                                            <option :value="t.id" :selected="t.id === String(row.employee_id)" x-text="t.name"></option>
+                                                        </template>
+                                                    </select>
+                                                </td>
+                                                <td class="px-2 py-2">
+                                                    <input type="text" :name="'periods[' + idx + '][room]'" x-model="row.room" placeholder="Room" class="erp-input py-1.5 text-xs">
+                                                </td>
+                                                <td class="px-2 py-2 text-center">
+                                                    <button type="button" @click="removeRawRow(idx)" class="text-rose-500 hover:text-rose-700 font-bold text-sm">×</button>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="px-6 py-4 border-t border-gray-100 bg-gray-50/70 flex justify-between items-center shrink-0">
+                            <button type="button" @click="rawStep = 1; rawError = ''" class="erp-btn-secondary text-xs">← Back</button>
+                            <button type="submit" :disabled="rawRows.length === 0" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm disabled:opacity-50">
+                                Confirm &amp; Save Routine
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Single Period Modal -->
             <div x-show="createOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="createOpen = false">
                 <div @click.outside="createOpen = false" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-lg overflow-hidden">
                     <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
                         <div>
-                            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Auto Clash Detection</div>
-                            <h2 class="text-base font-bold text-gray-900">Create Class Routine Period</h2>
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-gray-500">Single Period</div>
+                            <h2 class="text-base font-bold text-gray-900">Add Single Routine Period</h2>
                         </div>
                         <button type="button" @click="createOpen = false" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 hover:text-gray-700 text-lg leading-none" aria-label="Close">×</button>
                     </div>
@@ -75,7 +621,7 @@
                                 <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject *</label>
                                 <select name="subject_id" x-model="subId" required class="erp-input">
                                     <option value="">Select subject...</option>
-                                    <template x-for="sub in filteredSubjects()" :key="sub.id">
+                                    <template x-for="sub in subjectsFor(secId)" :key="sub.id">
                                         <option :value="sub.id" :selected="sub.id === subId" x-text="sub.name"></option>
                                     </template>
                                 </select>
@@ -118,9 +664,7 @@
 
                         <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
                             <button type="button" @click="createOpen = false" class="erp-btn-secondary text-xs">Cancel</button>
-                            <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm">
-                                Save Routine Period
-                            </button>
+                            <button type="submit" class="erp-btn-primary text-xs">Save Routine Period</button>
                         </div>
                     </form>
                 </div>
