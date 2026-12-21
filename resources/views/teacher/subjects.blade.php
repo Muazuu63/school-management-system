@@ -37,6 +37,7 @@
 @else
     <!-- Step 2: Subjects Table for Selected Class -->
     <div class="space-y-4" x-data="{
+        addOpen: false,
         editOpen: false,
         updateUrl: '',
         deleteUrl: '',
@@ -65,7 +66,12 @@
                         <div class="text-xs text-gray-500">{{ $subjects->count() }} subject(s)</div>
                     </div>
                 </div>
-                <span class="text-xs text-gray-500">Click <strong>Edit</strong> to change subject name, code, or marks.</span>
+                <div class="flex items-center gap-3">
+                    <span class="hidden sm:inline text-xs text-gray-500">Click <strong>Edit</strong> to update subject details.</span>
+                    <button type="button" @click="addOpen = true" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm">
+                        + Add Subject
+                    </button>
+                </div>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
@@ -167,6 +173,50 @@
                 <form id="delete-subject-form" :action="deleteUrl" method="POST" class="hidden">
                     @csrf
                     @method('DELETE')
+                </form>
+            </div>
+        </div>
+
+        <!-- Add Subject Modal -->
+        <div x-show="addOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="addOpen = false">
+            <div @click.outside="addOpen = false" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-md overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Add Subject · {{ $selectedClass->name }}</div>
+                        <h2 class="text-base font-bold text-gray-900">New Subject</h2>
+                    </div>
+                    <button type="button" @click="addOpen = false" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 hover:text-gray-700 text-lg leading-none" aria-label="Close">×</button>
+                </div>
+
+                <form action="{{ route('teacher.subjects.store') }}" method="POST" class="p-6 space-y-4">
+                    @csrf
+                    <input type="hidden" name="school_class_id" value="{{ $selectedClass->id }}">
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject Name *</label>
+                        <input type="text" name="name" required maxlength="80" placeholder="e.g. Bangla, English, Mathematics" class="erp-input">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject Code (Optional)</label>
+                        <input type="text" name="code" maxlength="30" placeholder="Auto-generated if blank" class="erp-input font-mono uppercase">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Full Marks *</label>
+                            <input type="number" name="full_marks" value="100" required min="1" max="1000" step="0.5" class="erp-input">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Pass Marks *</label>
+                            <input type="number" name="pass_marks" value="33" required min="0" max="1000" step="0.5" class="erp-input">
+                        </div>
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                        <button type="button" @click="addOpen = false" class="erp-btn-secondary text-xs">Cancel</button>
+                        <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm">+ Add Subject</button>
+                    </div>
                 </form>
             </div>
         </div>

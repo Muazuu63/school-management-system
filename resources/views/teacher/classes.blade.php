@@ -42,6 +42,22 @@
         const s = this.resolvedSection();
         if (!c) return '';
         return s && s.toLowerCase() !== 'none' ? c + ' – ' + s : c;
+    },
+    subAddOpen: false,
+    subClassId: '',
+    subClassName: '',
+    subName: '',
+    subCode: '',
+    subFullMarks: 100,
+    subPassMarks: 33,
+    openAddSubject(classId, className) {
+        this.subClassId = classId;
+        this.subClassName = className;
+        this.subName = '';
+        this.subCode = '';
+        this.subFullMarks = 100;
+        this.subPassMarks = 33;
+        this.subAddOpen = true;
     }
 }">
     <div class="flex flex-wrap justify-between items-center gap-3">
@@ -103,6 +119,11 @@
                     <a href="{{ route('teacher.subjects', ['class_id' => $sec->school_class_id]) }}" class="erp-btn-secondary text-xs text-center">Subjects</a>
                     <a href="{{ route('teacher.exams', ['class_id' => $sec->school_class_id]) }}" class="erp-btn-secondary text-xs text-center">Exams</a>
                 </div>
+                <button type="button"
+                        @click="openAddSubject({{ $sec->school_class_id }}, @js($sec->schoolClass->name))"
+                        class="w-full py-1.5 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition">
+                    + Add Subject to {{ $sec->schoolClass->name }}
+                </button>
             </div>
         @empty
             <div class="sm:col-span-2 lg:col-span-3 erp-card p-10 text-center text-gray-400 text-sm">
@@ -184,6 +205,50 @@
                 @csrf
                 @method('DELETE')
                 <input type="hidden" name="redirect_to" value="classes">
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Subject Modal -->
+    <div x-show="subAddOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/60 backdrop-blur-[1px]" @keydown.escape.window="subAddOpen = false">
+        <div @click.outside="subAddOpen = false" class="bg-white rounded-2xl ring-1 ring-gray-950/10 shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+                <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600" x-text="'Add Subject · ' + subClassName"></div>
+                    <h2 class="text-base font-bold text-gray-900">New Subject</h2>
+                </div>
+                <button type="button" @click="subAddOpen = false" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-200 hover:text-gray-700 text-lg leading-none" aria-label="Close">×</button>
+            </div>
+
+            <form action="{{ route('teacher.subjects.store') }}" method="POST" class="p-6 space-y-4">
+                @csrf
+                <input type="hidden" name="school_class_id" :value="subClassId">
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject Name *</label>
+                    <input type="text" name="name" x-model="subName" required maxlength="80" placeholder="e.g. Bangla, English, Mathematics" class="erp-input">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Subject Code (Optional)</label>
+                    <input type="text" name="code" x-model="subCode" maxlength="30" placeholder="Auto-generated if blank (e.g. BAN-1)" class="erp-input font-mono uppercase">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Full Marks *</label>
+                        <input type="number" name="full_marks" x-model="subFullMarks" required min="1" max="1000" step="0.5" class="erp-input">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Pass Marks *</label>
+                        <input type="number" name="pass_marks" x-model="subPassMarks" required min="0" max="1000" step="0.5" class="erp-input">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                    <button type="button" @click="subAddOpen = false" class="erp-btn-secondary text-xs">Cancel</button>
+                    <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-white text-xs font-semibold hover:bg-emerald-500 shadow-sm">+ Add Subject</button>
+                </div>
             </form>
         </div>
     </div>

@@ -247,4 +247,43 @@ class ClassAndSubjectEditTest extends TestCase
             ->assertOk()
             ->assertSee('Mathematics');
     }
+
+    public function test_teacher_can_add_subject_from_class_list_and_is_blocked_from_unassigned_class(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $assignedClass = $teacher->employee->assignments()->firstOrFail()->schoolClass;
+        $unassignedClass = SchoolClass::query()->create(['name' => 'Class 9', 'numeric_level' => 9, 'sort_order' => 9]);
+
+        // Class List displays + Add Subject button
+        $this->actingAs($teacher)->get('/teacher/classes')
+            ->assertOk()
+            ->assertSee('+ Add Subject to '.$assignedClass->name);
+
+        // Add subject with blank code -> auto-generates unique code & auto-assigns teacher
+        $this->actingAs($teacher)->post('/teacher/subjects', [
+            'school_class_id' => $assignedClass->id,
+            'name' => 'Bangla Grammar',
+            'code' => '',
+            'full_marks' => 50,
+            'pass_marks' => 17,
+        ])->assertRedirect()->assertSessionHas('ok');
+
+        $created = Subject::query()->where('school_class_id', $assignedClass->id)->where('name', 'Bangla Grammar')->first();
+        $this->assertNotNull($created);
+        $this->assertNotEmpty($created->code);
+
+        // Appears immediately on Subject List
+        $this->actingAs($teacher)->get("/teacher/subjects?class_id={$assignedClass->id}")
+            ->assertOk()
+            ->assertSee('Bangla Grammar')
+            ->assertSee('+ Add Subject');
+
+        // Unassigned class blocked
+        $this->actingAs($teacher)->post('/teacher/subjects', [
+            'school_class_id' => $unassignedClass->id,
+            'name' => 'Unauthorized',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ])->assertForbidden();
+    }
 }

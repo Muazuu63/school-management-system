@@ -186,6 +186,7 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     // My Classes
     Route::get('/classes', [TeacherPortalController::class, 'classes'])->name('classes');
     Route::get('/subjects', [TeacherPortalController::class, 'subjects'])->name('subjects');
+    Route::post('/subjects', [SubjectManageController::class, 'store'])->name('subjects.store');
     Route::put('/subjects/{subject}', [SubjectManageController::class, 'update'])->name('subjects.update');
     Route::delete('/subjects/{subject}', [SubjectManageController::class, 'destroy'])->name('subjects.destroy');
     Route::post('/classes/bulk-import', [BulkClassImportController::class, 'store'])->name('classes.bulk-import');

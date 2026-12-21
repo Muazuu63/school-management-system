@@ -3,15 +3,112 @@
 namespace App\Http\Controllers\Shared;
 
 use App\Http\Controllers\Controller;
+use App\Models\AcademicYear;
+use App\Models\SchoolClass;
 use App\Models\Subject;
+use App\Models\TeacherAssignment;
 use App\Services\AuditLogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class SubjectManageController extends Controller
 {
+    public function store(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($user->hasRole('super_admin'), 403, 'Super Admin has read-only access.');
+        abort_unless($user->hasRole('admin', 'teacher'), 403);
+
+        $data = $request->validate([
+            'school_class_id' => ['required', 'integer', 'exists:school_classes,id'],
+            'name' => ['required', 'string', 'max:80'],
+            'code' => ['nullable', 'string', 'max:30'],
+            'full_marks' => ['required', 'numeric', 'min:1', 'max:1000'],
+            'pass_marks' => ['required', 'numeric', 'min:0', 'lte:full_marks'],
+        ]);
+
+        $schoolClass = SchoolClass::query()->findOrFail($data['school_class_id']);
+        $teacher = $user->hasRole('teacher') ? $user->employee : null;
+
+        if ($user->hasRole('teacher')) {
+            abort_unless($teacher, 403, 'Teacher profile not found.');
+            $isAssignedClass = $teacher->assignments()
+                ->where('school_class_id', $schoolClass->id)
+                ->exists();
+            abort_unless($isAssignedClass, 403, 'You are not assigned to this class.');
+        }
+
+        $name = trim($data['name']);
+        $rawCode = trim((string) ($data['code'] ?? ''));
+
+        if ($rawCode === '') {
+            $base = strtoupper(Str::slug(Str::limit($name, 6, ''), ''));
+            $base = $base !== '' ? $base : 'SUB';
+            $suffix = $schoolClass->numeric_level ?: $schoolClass->id;
+            $code = "{$base}-{$suffix}";
+            $counter = 2;
+            while (Subject::query()->where('school_class_id', $schoolClass->id)->whereRaw('UPPER(code) = ?', [strtoupper($code)])->exists()) {
+                $code = "{$base}-{$suffix}-{$counter}";
+                $counter++;
+            }
+        } else {
+            $code = strtoupper($rawCode);
+            $exists = Subject::query()
+                ->where('school_class_id', $schoolClass->id)
+                ->whereRaw('UPPER(code) = ?', [$code])
+                ->exists();
+            if ($exists) {
+                return back()->with('error', "Subject code {$code} already exists in {$schoolClass->name}.");
+            }
+        }
+
+        $subject = DB::transaction(function () use ($schoolClass, $name, $code, $data, $teacher) {
+            $subject = Subject::query()->create([
+                'school_class_id' => $schoolClass->id,
+                'name' => $name,
+                'code' => $code,
+                'full_marks' => $data['full_marks'],
+                'pass_marks' => $data['pass_marks'],
+            ]);
+
+            // Auto-assign the newly added subject to the teacher for their sections in this class
+            if ($teacher) {
+                $year = AcademicYear::current();
+                $sectionIds = $teacher->assignments()
+                    ->where('school_class_id', $schoolClass->id)
+                    ->pluck('section_id')
+                    ->unique();
+
+                if ($year) {
+                    foreach ($sectionIds as $sectionId) {
+                        TeacherAssignment::query()->create([
+                            'academic_year_id' => $year->id,
+                            'employee_id' => $teacher->id,
+                            'school_class_id' => $schoolClass->id,
+                            'section_id' => $sectionId,
+                            'subject_id' => $subject->id,
+                            'is_class_teacher' => false,
+                        ]);
+                    }
+                }
+            }
+
+            AuditLogService::record(
+                'subject.created',
+                'Subject',
+                $subject->id,
+                "Added subject {$subject->name} ({$subject->code}) to {$schoolClass->name}."
+            );
+
+            return $subject;
+        });
+
+        return back()->with('ok', "Subject added to {$schoolClass->name}: {$subject->name} ({$subject->code}).");
+    }
+
     public function update(Request $request, Subject $subject): RedirectResponse
     {
         $this->authorizeAccess($request, $subject);
