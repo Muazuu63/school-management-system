@@ -23,7 +23,10 @@ class SectionManageController extends Controller
         $data = $request->validate([
             'class_name' => ['required', 'string', 'max:60'],
             'section_name' => ['required', 'string', 'max:40'],
+            'room' => ['nullable', 'string', 'max:40'],
+            'capacity' => ['nullable', 'integer', 'min:1', 'max:500'],
             'date' => ['nullable', 'date'],
+            'redirect_to' => ['nullable', 'string', 'max:30'],
         ]);
 
         $rawClass = trim($data['class_name']);
@@ -40,7 +43,15 @@ class SectionManageController extends Controller
         $oldLabel = $section->name === 'None' ? $oldClass->name : "{$oldClass->name} – {$section->name}";
         $newLabel = $newSectionName === 'None' ? $newClassName : "{$newClassName} – {$newSectionName}";
 
-        if ($oldClass->name === $newClassName && $section->name === $newSectionName) {
+        $extraFields = [];
+        if (array_key_exists('room', $data)) {
+            $extraFields['room'] = $data['room'] !== null && trim($data['room']) !== '' ? trim($data['room']) : null;
+        }
+        if (isset($data['capacity']) && $data['capacity'] !== null) {
+            $extraFields['capacity'] = (int) $data['capacity'];
+        }
+
+        if ($oldClass->name === $newClassName && $section->name === $newSectionName && empty($extraFields)) {
             return back()->with('ok', "No changes made to {$oldLabel}.");
         }
 
@@ -58,10 +69,10 @@ class SectionManageController extends Controller
             }
         }
 
-        DB::transaction(function () use ($section, $oldClass, $newClassName, $newSectionName, $targetClassExisting, $oldLabel, $newLabel) {
+        DB::transaction(function () use ($section, $oldClass, $newClassName, $newSectionName, $targetClassExisting, $oldLabel, $newLabel, $extraFields) {
             if ($oldClass->name === $newClassName) {
                 // Simple section rename inside same class
-                $section->update(['name' => $newSectionName]);
+                $section->update(array_merge(['name' => $newSectionName], $extraFields));
             } elseif (! $targetClassExisting && $oldClass->sections()->count() === 1) {
                 // Rename the class itself if this is its only section
                 $numericLevel = $this->extractNumericLevel($newClassName, $oldClass->numeric_level);
@@ -70,7 +81,7 @@ class SectionManageController extends Controller
                     'numeric_level' => $numericLevel,
                     'sort_order' => $numericLevel,
                 ]);
-                $section->update(['name' => $newSectionName]);
+                $section->update(array_merge(['name' => $newSectionName], $extraFields));
             } else {
                 // Move this section & all related records cleanly to the target class
                 $numericLevel = $this->extractNumericLevel($newClassName, $oldClass->numeric_level);
@@ -80,10 +91,10 @@ class SectionManageController extends Controller
                     'sort_order' => $numericLevel,
                 ]);
 
-                $section->update([
+                $section->update(array_merge([
                     'school_class_id' => $targetClass->id,
                     'name' => $newSectionName,
-                ]);
+                ], $extraFields));
 
                 Student::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
                 Attendance::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
@@ -98,6 +109,14 @@ class SectionManageController extends Controller
 
             AuditLogService::record('section.updated', 'Section', $section->id, "Renamed {$oldLabel} → {$newLabel}.");
         });
+
+        if (($data['redirect_to'] ?? null) === 'classes') {
+            $classesRoute = $request->user()->hasRole('teacher') ? 'teacher.classes' : 'admin.academics';
+
+            return redirect()
+                ->route($classesRoute)
+                ->with('ok', "Updated {$oldLabel} → {$newLabel}.");
+        }
 
         $redirectRoute = $request->user()->hasRole('teacher') ? 'teacher.attendance' : 'admin.attendance';
 
@@ -133,6 +152,14 @@ class SectionManageController extends Controller
 
             AuditLogService::record('section.deleted', 'Section', $section->id, "Deleted empty section {$label}.");
         });
+
+        if ($request->input('redirect_to') === 'classes') {
+            $classesRoute = $request->user()->hasRole('teacher') ? 'teacher.classes' : 'admin.academics';
+
+            return redirect()
+                ->route($classesRoute)
+                ->with('ok', "Deleted {$label}.");
+        }
 
         $redirectRoute = $request->user()->hasRole('teacher') ? 'teacher.attendance' : 'admin.attendance';
 

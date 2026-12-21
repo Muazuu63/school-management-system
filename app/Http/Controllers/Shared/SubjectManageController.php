@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Http\Controllers\Shared;
+
+use App\Http\Controllers\Controller;
+use App\Models\Subject;
+use App\Services\AuditLogService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class SubjectManageController extends Controller
+{
+    public function update(Request $request, Subject $subject): RedirectResponse
+    {
+        $this->authorizeAccess($request, $subject);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'code' => [
+                'required',
+                'string',
+                'max:30',
+                Rule::unique('subjects', 'code')
+                    ->where(fn ($q) => $q->where('school_class_id', $subject->school_class_id))
+                    ->ignore($subject->id),
+            ],
+            'full_marks' => ['required', 'numeric', 'min:1', 'max:1000'],
+            'pass_marks' => ['required', 'numeric', 'min:0', 'lte:full_marks'],
+        ]);
+
+        $oldName = $subject->name;
+        $oldCode = $subject->code;
+
+        $subject->update([
+            'name' => trim($data['name']),
+            'code' => strtoupper(trim($data['code'])),
+            'full_marks' => $data['full_marks'],
+            'pass_marks' => $data['pass_marks'],
+        ]);
+
+        AuditLogService::record(
+            'subject.updated',
+            'Subject',
+            $subject->id,
+            "Updated subject {$oldName} ({$oldCode}) → {$subject->name} ({$subject->code})."
+        );
+
+        return back()->with('ok', "Subject updated: {$subject->name} ({$subject->code}).");
+    }
+
+    public function destroy(Request $request, Subject $subject): RedirectResponse
+    {
+        $this->authorizeAccess($request, $subject);
+
+        $marksCount = DB::table('marks')->where('subject_id', $subject->id)->count();
+        if ($marksCount > 0) {
+            return back()->with('error', "Cannot delete {$subject->name} because {$marksCount} exam mark record(s) exist for it.");
+        }
+
+        $timetableCount = DB::table('timetables')->where('subject_id', $subject->id)->count();
+        $homeworkCount = DB::table('homeworks')->where('subject_id', $subject->id)->count();
+        if ($timetableCount > 0 || $homeworkCount > 0) {
+            return back()->with('error', "Cannot delete {$subject->name} because it is used in class routine or homework.");
+        }
+
+        $label = "{$subject->name} ({$subject->code})";
+
+        DB::transaction(function () use ($subject, $label) {
+            DB::table('teacher_assignments')->where('subject_id', $subject->id)->update(['subject_id' => null]);
+            $subject->delete();
+
+            AuditLogService::record('subject.deleted', 'Subject', $subject->id, "Deleted unused subject {$label}.");
+        });
+
+        return back()->with('ok', "Deleted subject {$label}.");
+    }
+
+    private function authorizeAccess(Request $request, Subject $subject): void
+    {
+        $user = $request->user();
+        abort_if($user->hasRole('super_admin'), 403, 'Super Admin has read-only access.');
+        abort_unless($user->hasRole('admin', 'teacher'), 403);
+
+        if ($user->hasRole('teacher')) {
+            $teacher = $user->employee;
+            abort_unless($teacher, 403, 'Teacher profile not found.');
+
+            $assigned = $teacher->assignments()
+                ->where(function ($q) use ($subject) {
+                    $q->where('subject_id', $subject->id)
+                        ->orWhere(function ($sub) use ($subject) {
+                            $sub->where('is_class_teacher', true)
+                                ->where('school_class_id', $subject->school_class_id);
+                        });
+                })
+                ->exists();
+
+            abort_unless($assigned, 403, 'You are not assigned to this subject.');
+        }
+    }
+}

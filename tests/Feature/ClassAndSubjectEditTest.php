@@ -1,0 +1,141 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SchoolClass;
+use App\Models\Section;
+use App\Models\Subject;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ClassAndSubjectEditTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    public function test_edit_class_section_button_is_removed_from_attendance_page(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+        $sec = $teacher->employee->assignments()->firstOrFail()->section;
+
+        $this->actingAs($teacher)->get("/teacher/attendance?section_id={$sec->id}")
+            ->assertOk()
+            ->assertDontSee('Edit Class / Section (');
+
+        $this->actingAs($admin)->get("/admin/attendance?section_id={$sec->id}")
+            ->assertOk()
+            ->assertDontSee('Edit Class / Section (');
+    }
+
+    public function test_teacher_can_edit_class_from_class_list_and_redirects_back_to_classes(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $sec = $teacher->employee->assignments()->firstOrFail()->section;
+
+        $this->actingAs($teacher)->get('/teacher/classes')
+            ->assertOk()
+            ->assertSee('Edit Class / Section');
+
+        $this->actingAs($teacher)->put("/teacher/sections/{$sec->id}", [
+            'class_name' => $sec->schoolClass->name,
+            'section_name' => 'A',
+            'room' => 'Room 305',
+            'capacity' => 55,
+            'redirect_to' => 'classes',
+        ])->assertRedirect(route('teacher.classes'))
+            ->assertSessionHas('ok');
+
+        $sec->refresh();
+        $this->assertSame('Room 305', $sec->room);
+        $this->assertSame(55, $sec->capacity);
+    }
+
+    public function test_teacher_can_edit_assigned_subject_and_is_blocked_from_unassigned(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $assignedClassIds = $teacher->employee->assignments()->where('is_class_teacher', true)->pluck('school_class_id');
+        $assignedSubjectIds = $teacher->employee->assignments()->pluck('subject_id')->filter();
+
+        $assigned = Subject::query()
+            ->where(function ($q) use ($assignedClassIds, $assignedSubjectIds) {
+                $q->whereIn('id', $assignedSubjectIds)
+                    ->orWhereIn('school_class_id', $assignedClassIds);
+            })
+            ->firstOrFail();
+
+        $otherClass = SchoolClass::query()->create(['name' => 'Class 11', 'numeric_level' => 11, 'sort_order' => 11]);
+        $unassigned = Subject::query()->create([
+            'school_class_id' => $otherClass->id,
+            'name' => 'Physics',
+            'code' => 'PHY-11',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ]);
+
+        $this->actingAs($teacher)->get('/teacher/subjects')
+            ->assertOk()
+            ->assertSee($assigned->name)
+            ->assertSee('Update Subject Details');
+
+        $this->actingAs($teacher)->put("/teacher/subjects/{$assigned->id}", [
+            'name' => $assigned->name.' Revised',
+            'code' => 'REV-01',
+            'full_marks' => 50,
+            'pass_marks' => 17,
+        ])->assertRedirect()->assertSessionHas('ok');
+
+        $assigned->refresh();
+        $this->assertStringEndsWith('Revised', $assigned->name);
+        $this->assertSame('REV-01', $assigned->code);
+        $this->assertEquals(50, (float) $assigned->full_marks);
+        $this->assertEquals(17, (float) $assigned->pass_marks);
+
+        // Unassigned subject blocked
+        $this->actingAs($teacher)->put("/teacher/subjects/{$unassigned->id}", [
+            'name' => 'Hacked',
+            'code' => 'HACK',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ])->assertForbidden();
+
+        $this->actingAs($teacher)->delete("/teacher/subjects/{$unassigned->id}")->assertForbidden();
+    }
+
+    public function test_admin_can_delete_unused_subject_and_super_admin_is_read_only(): void
+    {
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+        $superAdmin = User::query()->where('login', 'superadmin')->firstOrFail();
+        $cls = SchoolClass::query()->firstOrFail();
+
+        $unused = Subject::query()->create([
+            'school_class_id' => $cls->id,
+            'name' => 'Temp Subject',
+            'code' => 'TMP-99',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ]);
+
+        $this->actingAs($superAdmin)->put("/admin/subjects/{$unused->id}", [
+            'name' => 'Blocked',
+            'code' => 'BLK',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ])->assertForbidden();
+
+        $this->actingAs($superAdmin)->delete("/admin/subjects/{$unused->id}")->assertForbidden();
+
+        $this->actingAs($admin)->get('/admin/academics')->assertOk()->assertSee('Temp Subject');
+        $this->actingAs($admin)->delete("/admin/subjects/{$unused->id}")
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        $this->assertDatabaseMissing('subjects', ['id' => $unused->id]);
+    }
+}

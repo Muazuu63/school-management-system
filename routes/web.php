@@ -25,6 +25,7 @@ use App\Http\Controllers\Shared\ReportsController;
 use App\Http\Controllers\Shared\ResultCardController;
 use App\Http\Controllers\Shared\SectionManageController;
 use App\Http\Controllers\Shared\StudentRemovalController;
+use App\Http\Controllers\Shared\SubjectManageController;
 use App\Http\Controllers\Shared\TimetableController;
 use App\Http\Controllers\Student\StudentPortalController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
@@ -86,6 +87,8 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::post('/academics/classes', [AcademicController::class, 'storeClass'])->name('classes.store');
     Route::post('/academics/sections', [AcademicController::class, 'storeSection'])->name('sections.store');
     Route::post('/academics/subjects', [AcademicController::class, 'storeSubject'])->name('subjects.store');
+    Route::put('/subjects/{subject}', [SubjectManageController::class, 'update'])->middleware('role:admin')->name('subjects.update');
+    Route::delete('/subjects/{subject}', [SubjectManageController::class, 'destroy'])->middleware('role:admin')->name('subjects.destroy');
     Route::post('/academics/staff', [AcademicController::class, 'storeTeacher'])->name('staff.store');
     Route::post('/academics/assignments', [AcademicController::class, 'assignTeacher'])->name('assignments.store');
 
@@ -183,6 +186,8 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
     // My Classes
     Route::get('/classes', [TeacherPortalController::class, 'classes'])->name('classes');
     Route::get('/subjects', [TeacherPortalController::class, 'subjects'])->name('subjects');
+    Route::put('/subjects/{subject}', [SubjectManageController::class, 'update'])->name('subjects.update');
+    Route::delete('/subjects/{subject}', [SubjectManageController::class, 'destroy'])->name('subjects.destroy');
     Route::post('/classes/bulk-import', [BulkClassImportController::class, 'store'])->name('classes.bulk-import');
     Route::put('/sections/{section}', [SectionManageController::class, 'update'])->name('sections.update');
     Route::delete('/sections/{section}', [SectionManageController::class, 'destroy'])->name('sections.destroy');
