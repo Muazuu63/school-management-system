@@ -258,4 +258,58 @@ class AdminClassStaffRoutineTest extends TestCase
             'status' => 'present',
         ]);
     }
+
+    public function test_admin_can_bulk_import_multi_class_teacher_routine_in_one_request(): void
+    {
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail()->employee;
+        $secA = Section::query()->firstOrFail();
+        $subA = Subject::query()->where('school_class_id', $secA->school_class_id)->firstOrFail();
+
+        $clsB = \App\Models\SchoolClass::query()->where('id', '!=', $secA->school_class_id)->first();
+        if (! $clsB) {
+            $clsB = \App\Models\SchoolClass::query()->create(['name' => 'Class 2', 'numeric_level' => 2, 'sort_order' => 2]);
+        }
+        $secB = Section::query()->firstOrCreate(['school_class_id' => $clsB->id, 'name' => 'None'], ['capacity' => 40]);
+        $subB = Subject::query()->firstOrCreate(
+            ['school_class_id' => $clsB->id, 'code' => 'ENG-MC2'],
+            ['name' => 'English Grammar', 'full_marks' => 100, 'pass_marks' => 33]
+        );
+
+        $this->actingAs($admin)->post('/admin/timetable/bulk-import', [
+            'section_id' => '',
+            'periods' => [
+                [
+                    'section_id' => $secA->id,
+                    'day_of_week' => 'Saturday',
+                    'start_time' => '07:00',
+                    'end_time' => '07:40',
+                    'subject_id' => $subA->id,
+                    'employee_id' => $teacher->id,
+                ],
+                [
+                    'section_id' => $secB->id,
+                    'day_of_week' => 'Saturday',
+                    'start_time' => '08:20',
+                    'end_time' => '09:00',
+                    'subject_id' => $subB->id,
+                    'employee_id' => $teacher->id,
+                ],
+            ],
+        ])->assertRedirect(route('admin.timetable'))
+            ->assertSessionHas('ok');
+
+        $this->assertDatabaseHas('timetables', [
+            'section_id' => $secA->id,
+            'subject_id' => $subA->id,
+            'start_time' => '07:00',
+            'end_time' => '07:40',
+        ]);
+        $this->assertDatabaseHas('timetables', [
+            'section_id' => $secB->id,
+            'subject_id' => $subB->id,
+            'start_time' => '08:20',
+            'end_time' => '09:00',
+        ]);
+    }
 }

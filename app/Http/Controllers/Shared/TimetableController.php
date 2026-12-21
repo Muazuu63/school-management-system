@@ -98,9 +98,10 @@ class TimetableController extends Controller
     public function bulkStore(Request $request, TimetableClashService $clashes): RedirectResponse
     {
         $data = $request->validate([
-            'section_id' => ['required', 'exists:sections,id'],
+            'section_id' => ['nullable', 'exists:sections,id'],
             'replace_existing' => ['nullable', 'boolean'],
             'periods' => ['required', 'array', 'min:1'],
+            'periods.*.section_id' => ['nullable', 'exists:sections,id'],
             'periods.*.day_of_week' => ['required', 'in:'.implode(',', Timetable::DAYS)],
             'periods.*.start_time' => ['required', 'date_format:H:i'],
             'periods.*.end_time' => ['required', 'date_format:H:i'],
@@ -112,7 +113,25 @@ class TimetableController extends Controller
             'periods.min' => 'কমপক্ষে ১টি পিরিয়ড যোগ করুন।',
         ]);
 
-        $section = Section::query()->with('schoolClass:id,name')->findOrFail($data['section_id']);
+        $defaultSectionId = ! empty($data['section_id']) ? (int) $data['section_id'] : null;
+
+        // Collect all section IDs used across the batch
+        $usedSectionIds = [];
+        foreach ($data['periods'] as $idx => $row) {
+            $rowSecId = ! empty($row['section_id']) ? (int) $row['section_id'] : $defaultSectionId;
+            if (! $rowSecId) {
+                return back()->with('error', 'Row #'.($idx + 1).': Please select a Class & Section.');
+            }
+            $usedSectionIds[] = $rowSecId;
+        }
+        $usedSectionIds = array_values(array_unique($usedSectionIds));
+
+        $sectionsMap = Section::query()
+            ->with('schoolClass:id,name')
+            ->whereIn('id', $usedSectionIds)
+            ->get()
+            ->keyBy('id');
+
         $year = AcademicYear::current();
         if (! $year) {
             return back()->with('error', 'No active academic year found.');
@@ -123,28 +142,31 @@ class TimetableController extends Controller
             DataBackupService::snapshotSafe('before_timetable_bulk_replace');
         }
 
-        $sectionLabel = $section->name === 'None'
-            ? $section->schoolClass->name
-            : "{$section->schoolClass->name} – {$section->name}";
-
-        $validSubjectIds = Subject::query()
-            ->where('school_class_id', $section->school_class_id)
-            ->pluck('id')
-            ->all();
+        $subjectsByClass = Subject::query()
+            ->whereIn('school_class_id', $sectionsMap->pluck('school_class_id')->unique()->all())
+            ->get(['id', 'school_class_id'])
+            ->groupBy('school_class_id')
+            ->map(fn ($group) => $group->pluck('id')->all());
 
         $savedCount = 0;
 
         try {
-            DB::transaction(function () use ($data, $section, $year, $replaceExisting, $validSubjectIds, $clashes, $sectionLabel, &$savedCount) {
+            DB::transaction(function () use ($data, $defaultSectionId, $usedSectionIds, $sectionsMap, $subjectsByClass, $year, $replaceExisting, $clashes, &$savedCount) {
                 if ($replaceExisting) {
                     Timetable::query()
                         ->where('academic_year_id', $year->id)
-                        ->where('section_id', $section->id)
+                        ->whereIn('section_id', $usedSectionIds)
                         ->delete();
                 }
 
                 foreach ($data['periods'] as $idx => $row) {
                     $rowNum = $idx + 1;
+                    $rowSecId = ! empty($row['section_id']) ? (int) $row['section_id'] : $defaultSectionId;
+                    $section = $sectionsMap->get($rowSecId);
+                    if (! $section) {
+                        throw new RuntimeException("Row #{$rowNum}: Invalid class section.");
+                    }
+
                     $start = $row['start_time'];
                     $end = $row['end_time'];
 
@@ -152,7 +174,8 @@ class TimetableController extends Controller
                         throw new RuntimeException("Row #{$rowNum}: End time ({$end}) must be after start time ({$start}).");
                     }
 
-                    if (! in_array((int) $row['subject_id'], $validSubjectIds, true)) {
+                    $validSubIds = $subjectsByClass->get($section->school_class_id, []);
+                    if (! in_array((int) $row['subject_id'], $validSubIds, true)) {
                         throw new RuntimeException("Row #{$rowNum}: Selected subject does not belong to {$section->schoolClass->name}.");
                     }
 
@@ -169,7 +192,7 @@ class TimetableController extends Controller
                     );
 
                     if ($clash) {
-                        throw new RuntimeException("Row #{$rowNum} ({$row['day_of_week']} {$start}–{$end}): {$clash}");
+                        throw new RuntimeException("Row #{$rowNum} ({$section->schoolClass->name}, {$row['day_of_week']} {$start}–{$end}): {$clash}");
                     }
 
                     Timetable::query()->create([
@@ -187,11 +210,15 @@ class TimetableController extends Controller
                     $savedCount++;
                 }
 
+                $scopeText = count($usedSectionIds) === 1
+                    ? ($sectionsMap->first()->name === 'None' ? $sectionsMap->first()->schoolClass->name : "{$sectionsMap->first()->schoolClass->name} – {$sectionsMap->first()->name}")
+                    : count($usedSectionIds).' classes';
+
                 AuditLogService::record(
                     'timetable.bulk_saved',
-                    'Section',
-                    $section->id,
-                    ($replaceExisting ? 'Replaced' : 'Added')." {$savedCount} routine period(s) for {$sectionLabel}."
+                    'Timetable',
+                    count($usedSectionIds) === 1 ? $usedSectionIds[0] : null,
+                    ($replaceExisting ? 'Replaced' : 'Added')." {$savedCount} routine period(s) for {$scopeText}."
                 );
             });
         } catch (RuntimeException $e) {
@@ -200,9 +227,18 @@ class TimetableController extends Controller
 
         DataBackupService::snapshotSafe('timetable_bulk_saved');
 
+        if (count($usedSectionIds) === 1) {
+            $sec = $sectionsMap->first();
+            $label = $sec->name === 'None' ? $sec->schoolClass->name : "{$sec->schoolClass->name} – {$sec->name}";
+
+            return redirect()
+                ->route('admin.timetable', ['section_id' => $sec->id])
+                ->with('ok', "{$label}-এর মোট {$savedCount}টি রুটিন পিরিয়ড সফলভাবে সেভ হয়েছে!");
+        }
+
         return redirect()
-            ->route('admin.timetable', ['section_id' => $section->id])
-            ->with('ok', "{$sectionLabel}-এর মোট {$savedCount}টি রুটিন পিরিয়ড সফলভাবে সেভ হয়েছে!");
+            ->route('admin.timetable')
+            ->with('ok', count($usedSectionIds)."টি ক্লাসের মোট {$savedCount}টি রুটিন পিরিয়ড সফলভাবে সেভ হয়েছে!");
     }
 
     public function teacher(Request $request): View

@@ -47,7 +47,8 @@
         // Raw data 2-step import modal
         rawOpen: false,
         rawStep: 1,
-        rawSecId: @js($defaultSecId),
+        rawSecId: '',
+        rawDayMode: @js($days[0] ?? 'Saturday'),
         rawDefaultTeacherId: @js((string) ($teachers->first()?->id ?? '')),
         rawDefaultRoom: '',
         rawText: '',
@@ -147,6 +148,41 @@
             this.rawStep = 1;
             this.rawOpen = true;
         },
+        toEnglishDigits(str) {
+            const bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+            let out = String(str || '');
+            bn.forEach((d, i) => { out = out.replaceAll(d, String(i)); });
+            return out;
+        },
+        matchSectionId(token) {
+            const raw = this.toEnglishDigits(token || '').trim().toLowerCase();
+            if (!raw) return '';
+            const cleaned = raw
+                .replace(/^ক্লাস\s*/, 'class ')
+                .replace(/\s*[:\-–—]\s*$/, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+            const entries = Object.entries(this.sectionLabelMap);
+            // Exact label match (e.g. &quot;class 1&quot; or &quot;class 1 – a&quot;)
+            const exact = entries.find(([id, label]) => label.toLowerCase().replace(/\s+/g, ' ') === cleaned);
+            if (exact) return String(exact[0]);
+
+            // Match bare number or &quot;class 1&quot; against &quot;Class 1&quot; / &quot;Class 1 – A&quot;
+            const numMatch = cleaned.match(/^(?:class\s*)?(\d{1,2})$/);
+            if (numMatch) {
+                const target = 'class ' + parseInt(numMatch[1], 10);
+                const byClass = entries.find(([id, label]) => {
+                    const base = label.toLowerCase().split('–')[0].split('-')[0].trim();
+                    return base === target;
+                });
+                if (byClass) return String(byClass[0]);
+            }
+
+            // Fallback partial match
+            const partial = entries.find(([id, label]) => label.toLowerCase().includes(cleaned));
+            return partial ? String(partial[0]) : '';
+        },
         normalizeDay(token) {
             const t = (token || '').trim().toLowerCase();
             const map = {
@@ -160,7 +196,7 @@
             return map[t] || null;
         },
         normalizeTime(raw) {
-            const s = (raw || '').trim().toUpperCase().replace('.', ':');
+            const s = this.toEnglishDigits(raw || '').trim().toUpperCase().replace('.', ':');
             const m = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/);
             if (!m) return null;
             let h = parseInt(m[1], 10);
@@ -173,11 +209,13 @@
         },
         matchSubjectId(token, sectionId) {
             const q = (token || '').trim().toLowerCase();
-            if (!q) return '';
+            if (!q || !sectionId) return '';
             const subs = this.subjectsFor(sectionId);
             const exact = subs.find(s => s.name.toLowerCase() === q || s.code.toLowerCase() === q);
             if (exact) return exact.id;
-            const partial = subs.find(s => s.name.toLowerCase().includes(q) || q.includes(s.name.toLowerCase()));
+            // Prefer longest matching subject name so &quot;English Grammar&quot; beats &quot;English&quot;
+            const sorted = [...subs].sort((a, b) => b.name.length - a.name.length);
+            const partial = sorted.find(s => s.name.toLowerCase().includes(q) || q.includes(s.name.toLowerCase()));
             return partial ? partial.id : '';
         },
         matchTeacherId(token) {
@@ -188,34 +226,28 @@
             const partial = this.allTeachers.find(t => t.name.toLowerCase().includes(q));
             return partial ? partial.id : String(this.rawDefaultTeacherId || '');
         },
+        onRawRowSectionChange(row) {
+            const allowed = this.subjectsFor(row.section_id).map(s => s.id);
+            if (!allowed.includes(String(row.subject_id))) {
+                row.subject_id = this.matchSubjectId(row.raw_subject || '', row.section_id) || '';
+            }
+        },
         parseRawRoutine() {
             this.rawError = '';
-            if (!this.rawSecId) {
-                this.rawError = 'Please select a Class & Section first.';
-                return;
-            }
-            const lines = (this.rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            if (lines.length === 0) {
+            const rawLines = (this.rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (rawLines.length === 0) {
                 this.rawError = 'Please paste at least one routine line.';
                 return;
             }
 
             const rows = [];
             const skipped = [];
-            let lastDay = this.days[0] || 'Saturday';
+            const defaultDays = this.rawDayMode === '__all__' ? [...this.days] : [this.rawDayMode || this.days[0] || 'Saturday'];
+            let lastDay = defaultDays[0];
 
-            lines.forEach((line, idx) => {
-                // Normalize separators: | , tab or spaced dash
-                let parts = line.split(/[\t|,]+/).map(p => p.trim()).filter(Boolean);
-
-                // Fallback: space-separated like &quot;Sunday 09:00-09:45 Bangla&quot;
-                if (parts.length === 1) {
-                    const spaceMatch = line.match(/^(\S+)\s+(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?\s*[-–—]\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s+(.+)$/i);
-                    if (spaceMatch) {
-                        parts = [spaceMatch[1], spaceMatch[2], spaceMatch[3]];
-                    }
-                }
-
+            rawLines.forEach((origLine, idx) => {
+                const line = this.toEnglishDigits(origLine).trim();
+                let rowSecId = this.rawSecId ? String(this.rawSecId) : '';
                 let day = null;
                 let start = null;
                 let end = null;
@@ -223,37 +255,62 @@
                 let teacherToken = '';
                 let room = this.rawDefaultRoom || '';
 
-                if (parts.length >= 2) {
-                    const maybeDay = this.normalizeDay(parts[0]);
-                    let cursor = 0;
-                    if (maybeDay) {
-                        day = maybeDay;
-                        lastDay = maybeDay;
-                        cursor = 1;
-                    } else {
-                        day = lastDay;
-                    }
+                // Pattern A: &quot;Class 1: 7:00–7:40 — English&quot; or &quot;Class 1: 07:00-07:40 — English | Teacher | Room&quot;
+                const classFirstMatch = line.match(/^((?:class|ক্লাস)\s*\d{1,2}(?:\s*[-–—]\s*[A-Za-z0-9]+)?)\s*[:|,\-–—]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—to]+\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*(?:[—–\-|,]+|\s+)\s*(.+)$/i);
 
-                    const timePart = parts[cursor] || '';
-                    const rangeMatch = timePart.match(/^(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)$/i);
-                    if (rangeMatch) {
-                        start = this.normalizeTime(rangeMatch[1]);
-                        end = this.normalizeTime(rangeMatch[2]);
-                        cursor++;
-                    } else {
-                        const s = this.normalizeTime(timePart);
-                        const e = this.normalizeTime(parts[cursor + 1] || '');
-                        if (s && e) {
-                            start = s;
-                            end = e;
-                            cursor += 2;
+                if (classFirstMatch) {
+                    const matchedSec = this.matchSectionId(classFirstMatch[1]);
+                    if (matchedSec) rowSecId = matchedSec;
+                    start = this.normalizeTime(classFirstMatch[2]);
+                    end = this.normalizeTime(classFirstMatch[3]);
+                    const restParts = classFirstMatch[4].split(/[\t|,]+|\s+[—–]\s+/).map(p => p.trim()).filter(Boolean);
+                    subToken = restParts[0] || '';
+                    teacherToken = restParts[1] || '';
+                    if (restParts[2]) room = restParts[2];
+                } else {
+                    // Pattern B: &quot;Sunday | 09:00-09:45 | Bangla | Farzana Akter | 101&quot; (with optional commas/tabs/spaces)
+                    let parts = line.split(/[\t|,]+|\s+[—–]\s+/).map(p => p.trim()).filter(Boolean);
+                    if (parts.length === 1) {
+                        const spaceMatch = line.match(/^(\S+)\s+(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?\s*[-–—]\s*\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s+(.+)$/i);
+                        if (spaceMatch) {
+                            parts = [spaceMatch[1], spaceMatch[2], spaceMatch[3]];
                         }
                     }
 
-                    subToken = parts[cursor] || '';
-                    teacherToken = parts[cursor + 1] || '';
-                    if (parts[cursor + 2]) {
-                        room = parts[cursor + 2];
+                    if (parts.length >= 2) {
+                        let cursor = 0;
+                        const maybeDay = this.normalizeDay(parts[0]);
+                        if (maybeDay) {
+                            day = maybeDay;
+                            lastDay = maybeDay;
+                            cursor = 1;
+                        } else {
+                            const maybeSec = this.matchSectionId(parts[0]);
+                            if (maybeSec && /^(class|ক্লাস)\b/i.test(parts[0])) {
+                                rowSecId = maybeSec;
+                                cursor = 1;
+                            }
+                        }
+
+                        const timePart = parts[cursor] || '';
+                        const rangeMatch = timePart.match(/^(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)\s*[-–—]\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM)?)$/i);
+                        if (rangeMatch) {
+                            start = this.normalizeTime(rangeMatch[1]);
+                            end = this.normalizeTime(rangeMatch[2]);
+                            cursor++;
+                        } else {
+                            const s = this.normalizeTime(timePart);
+                            const e = this.normalizeTime(parts[cursor + 1] || '');
+                            if (s && e) {
+                                start = s;
+                                end = e;
+                                cursor += 2;
+                            }
+                        }
+
+                        subToken = parts[cursor] || '';
+                        teacherToken = parts[cursor + 1] || '';
+                        if (parts[cursor + 2]) room = parts[cursor + 2];
                     }
                 }
 
@@ -262,20 +319,30 @@
                     return;
                 }
 
-                rows.push({
-                    uid: Date.now() + idx + Math.random(),
-                    day_of_week: day || lastDay,
-                    start_time: start,
-                    end_time: end,
-                    subject_id: this.matchSubjectId(subToken, this.rawSecId),
-                    raw_subject: subToken,
-                    employee_id: this.matchTeacherId(teacherToken),
-                    room: room,
+                // Fallback section if still blank
+                if (!rowSecId) {
+                    rowSecId = String(Object.keys(this.sectionLabelMap)[0] || '');
+                }
+
+                // Expand across all selected days if line did not explicitly specify a day
+                const targetDays = day ? [day] : (this.rawDayMode === '__all__' ? [...this.days] : [lastDay]);
+                targetDays.forEach((dName, dIdx) => {
+                    rows.push({
+                        uid: Date.now() + idx + dIdx * 0.01 + Math.random(),
+                        section_id: rowSecId,
+                        day_of_week: dName,
+                        start_time: start,
+                        end_time: end,
+                        subject_id: this.matchSubjectId(subToken, rowSecId),
+                        raw_subject: subToken,
+                        employee_id: this.matchTeacherId(teacherToken),
+                        room: room,
+                    });
                 });
             });
 
             if (rows.length === 0) {
-                this.rawError = 'Could not parse any valid routine lines. Example: Sunday | 09:00-09:45 | Bangla | Farzana Akter | 101';
+                this.rawError = 'Could not parse any valid routine lines. Example: Class 1: ৭:০০–৭:৪০ — English  OR  Sunday | 09:00-09:45 | Bangla';
                 return;
             }
             if (skipped.length > 0) {
@@ -285,10 +352,12 @@
             this.rawStep = 2;
         },
         addRawRow() {
-            const subs = this.subjectsFor(this.rawSecId);
+            const secId = this.rawSecId || String(Object.keys(this.sectionLabelMap)[0] || '');
+            const subs = this.subjectsFor(secId);
             const last = this.rawRows[this.rawRows.length - 1];
             this.rawRows.push({
                 uid: Date.now() + Math.random(),
+                section_id: last?.section_id || secId,
                 day_of_week: last?.day_of_week || this.days[0] || 'Saturday',
                 start_time: last?.end_time || '09:00',
                 end_time: '10:30',
@@ -465,12 +534,22 @@
                     <div x-show="rawStep === 1" class="p-6 space-y-4 overflow-y-auto">
                         <div x-show="rawError" x-cloak class="rounded-lg bg-rose-50 ring-1 ring-rose-200 text-rose-700 px-3.5 py-2.5 text-xs font-medium" x-text="rawError"></div>
 
-                        <div class="grid sm:grid-cols-3 gap-3">
+                        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section *</label>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Class &amp; Section</label>
                                 <select x-model="rawSecId" class="erp-input">
+                                    <option value="">Auto-detect (Multi-Class)</option>
                                     @foreach($sections as $s)
                                         <option value="{{ $s->id }}">{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Apply To Day(s)</label>
+                                <select x-model="rawDayMode" class="erp-input">
+                                    <option value="__all__">All Days (Sat–Thu)</option>
+                                    @foreach($days as $d)
+                                        <option value="{{ $d }}">{{ $d }} Only</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -491,9 +570,9 @@
                         <div>
                             <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Paste Raw Routine Data (One period per line) *</label>
                             <textarea x-model="rawText" rows="9" class="erp-input font-mono text-xs"
-                                      placeholder="Sunday | 09:00-09:45 | বাংলা | Farzana Akter | 101&#10;Sunday | 09:45-10:30 | English&#10;Monday, 09:00-09:45, গণিত, Farzana Akter&#10;রবিবার 10:30-11:15 Science"></textarea>
+                                      placeholder="Class 1: ৭:০০–৭:৪০ — English&#10;Class 2: ৮:২০–৯:০০ — English Grammar&#10;Class 3: ৭:৪০–৮:২০ — English&#10;Sunday | 09:00-09:45 | বাংলা | Farzana Akter | 101"></textarea>
                             <p class="text-[11px] text-gray-500 mt-1.5">
-                                সাপোর্ট করে: <code>Day | Start-End | Subject | Teacher | Room</code>, কমা, ট্যাব (Excel কপি-পেস্ট), এবং বাংলা দিন (<code>শনিবার, রবিবার, সোমবার, মঙ্গলবার, বুধবার, বৃহস্পতিবার</code>)। দিন বাদ দিলে আগের দিনেরটাই ধরে নেবে।
+                                বাংলা সংখ্যা (<code>৭:০০–৭:৪০</code>), <strong>Multi-Class</strong> (<code>Class 1: ৭:০০–৭:৪০ — English</code>), <code>Day | Start-End | Subject | Teacher | Room</code>, কমা, ট্যাব (Excel) — সবই অটো সাপোর্ট করে!
                             </p>
                         </div>
 
@@ -511,8 +590,9 @@
                         <div class="p-5 space-y-3 overflow-y-auto flex-1">
                             <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50/70 ring-1 ring-amber-200 rounded-lg px-3.5 py-2.5 text-xs">
                                 <span>
-                                    Importing <strong class="text-gray-900" x-text="rawRows.length"></strong> period(s) into
-                                    <strong class="text-amber-800" x-text="sectionLabelMap[rawSecId] || ''"></strong>
+                                    Ready to save <strong class="text-gray-900" x-text="rawRows.length"></strong> period(s)
+                                    <span x-show="rawSecId" class="text-amber-800 font-semibold" x-text="'for ' + (sectionLabelMap[rawSecId] || '')"></span>
+                                    <span x-show="!rawSecId" class="text-amber-800 font-semibold">(Multi-Class Auto-Detected)</span>
                                 </span>
                                 <div class="flex items-center gap-3">
                                     <label class="flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer">
@@ -529,20 +609,28 @@
                                 <table class="w-full text-xs">
                                     <thead class="bg-gray-50 text-gray-500 uppercase border-b border-gray-200">
                                         <tr>
-                                            <th class="px-2.5 py-2 text-center w-10">#</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[125px]">Day *</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[110px]">Start *</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[110px]">End *</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[180px]">Subject *</th>
-                                            <th class="px-2.5 py-2 text-left min-w-[160px]">Teacher *</th>
-                                            <th class="px-2.5 py-2 text-left w-24">Room</th>
-                                            <th class="px-2 py-2 w-8"></th>
+                                            <th class="px-2 py-2 text-center w-9">#</th>
+                                            <th class="px-2 py-2 text-left min-w-[115px]">Class *</th>
+                                            <th class="px-2 py-2 text-left min-w-[115px]">Day *</th>
+                                            <th class="px-2 py-2 text-left min-w-[100px]">Start *</th>
+                                            <th class="px-2 py-2 text-left min-w-[100px]">End *</th>
+                                            <th class="px-2 py-2 text-left min-w-[170px]">Subject *</th>
+                                            <th class="px-2 py-2 text-left min-w-[155px]">Teacher *</th>
+                                            <th class="px-2 py-2 text-left w-20">Room</th>
+                                            <th class="px-2 py-2 w-7"></th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-gray-100">
                                         <template x-for="(row, idx) in rawRows" :key="row.uid">
                                             <tr :class="!row.subject_id ? 'bg-amber-50/60' : ''">
                                                 <td class="px-2 py-2 text-center font-bold text-gray-500" x-text="idx + 1"></td>
+                                                <td class="px-2 py-2">
+                                                    <select :name="'periods[' + idx + '][section_id]'" x-model="row.section_id" @change="onRawRowSectionChange(row)" required class="erp-input py-1.5 text-xs">
+                                                        @foreach($sections as $s)
+                                                            <option value="{{ $s->id }}">{{ $s->name === 'None' ? $s->schoolClass->name : $s->schoolClass->name.' – '.$s->name }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
                                                 <td class="px-2 py-2">
                                                     <select :name="'periods[' + idx + '][day_of_week]'" x-model="row.day_of_week" required class="erp-input py-1.5 text-xs">
                                                         <template x-for="d in days" :key="d">
@@ -559,7 +647,7 @@
                                                 <td class="px-2 py-2">
                                                     <select :name="'periods[' + idx + '][subject_id]'" x-model="row.subject_id" required class="erp-input py-1.5 text-xs">
                                                         <option value="">Select subject...</option>
-                                                        <template x-for="sub in subjectsFor(rawSecId)" :key="sub.id">
+                                                        <template x-for="sub in subjectsFor(row.section_id)" :key="sub.id">
                                                             <option :value="sub.id" :selected="sub.id === String(row.subject_id)" x-text="sub.name"></option>
                                                         </template>
                                                     </select>
