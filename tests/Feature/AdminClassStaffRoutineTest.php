@@ -158,5 +158,70 @@ class AdminClassStaffRoutineTest extends TestCase
         $this->actingAs($superAdmin)->delete("/admin/timetable/{$tt->id}")->assertForbidden();
         $this->actingAs($superAdmin)->post('/admin/academics/classes', ['name' => 'Blocked', 'numeric_level' => 1])->assertForbidden();
         $this->actingAs($superAdmin)->post('/admin/academics/staff', [])->assertForbidden();
+
+        $this->actingAs($superAdmin)->put("/admin/staff/{$teacher->id}", [])->assertForbidden();
+        $this->actingAs($superAdmin)->delete("/admin/staff/{$teacher->id}")->assertForbidden();
+    }
+
+    public function test_admin_can_edit_and_remove_staff_and_assignment_rejects_wrong_class_subject(): void
+    {
+        $admin = User::query()->where('login', 'admin')->firstOrFail();
+
+        // Create a temporary staff member
+        $this->actingAs($admin)->post('/admin/academics/staff', [
+            'name' => 'Temp Teacher',
+            'employee_no' => 'T9901',
+            'designation' => 'Assistant Teacher',
+            'phone' => '01799000001',
+            'basic_salary' => 20000,
+            'role' => 'teacher',
+            'password' => 'password123',
+        ])->assertRedirect()->assertSessionHas('ok');
+
+        $emp = \App\Models\Employee::query()->where('employee_no', 'T9901')->firstOrFail();
+
+        // Edit staff
+        $this->actingAs($admin)->put("/admin/staff/{$emp->id}", [
+            'name' => 'Temp Teacher Updated',
+            'employee_no' => 'T9901',
+            'designation' => 'Senior Teacher',
+            'phone' => '01799000002',
+            'basic_salary' => 25000,
+            'role' => 'teacher',
+            'status' => 'inactive',
+        ])->assertRedirect()->assertSessionHas('ok');
+
+        $emp->refresh();
+        $this->assertSame('Senior Teacher', $emp->designation);
+        $this->assertSame('inactive', $emp->status);
+        $this->assertFalse((bool) $emp->user->fresh()->is_active);
+
+        // Assign rejects subject from another class
+        $sec = Section::query()->firstOrFail();
+        $otherClass = \App\Models\SchoolClass::query()->where('id', '!=', $sec->school_class_id)->first();
+        if (! $otherClass) {
+            $otherClass = \App\Models\SchoolClass::query()->create(['name' => 'Class 12', 'numeric_level' => 12, 'sort_order' => 12]);
+        }
+        $wrongSubject = Subject::query()->create([
+            'school_class_id' => $otherClass->id,
+            'name' => 'Wrong Class Subject',
+            'code' => 'WRG-99',
+            'full_marks' => 100,
+            'pass_marks' => 33,
+        ]);
+
+        $this->actingAs($admin)->post('/admin/academics/assignments', [
+            'employee_id' => $emp->id,
+            'section_id' => $sec->id,
+            'subject_id' => $wrongSubject->id,
+        ])->assertSessionHas('error');
+
+        // Remove staff cleanly
+        $this->actingAs($admin)->delete("/admin/staff/{$emp->id}")
+            ->assertRedirect()
+            ->assertSessionHas('ok');
+
+        $this->assertDatabaseMissing('employees', ['id' => $emp->id]);
+        $this->assertDatabaseMissing('users', ['login' => 'T9901']);
     }
 }

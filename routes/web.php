@@ -91,7 +91,10 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::put('/subjects/{subject}', [SubjectManageController::class, 'update'])->middleware('role:admin')->name('subjects.update');
     Route::delete('/subjects/{subject}', [SubjectManageController::class, 'destroy'])->middleware('role:admin')->name('subjects.destroy');
     Route::post('/academics/staff', [AcademicController::class, 'storeTeacher'])->middleware('role:admin')->name('staff.store');
+    Route::put('/staff/{employee}', [AcademicController::class, 'updateStaff'])->middleware('role:admin')->name('staff.update');
+    Route::delete('/staff/{employee}', [AcademicController::class, 'destroyStaff'])->middleware('role:admin')->name('staff.destroy');
     Route::post('/academics/assignments', [AcademicController::class, 'assignTeacher'])->middleware('role:admin')->name('assignments.store');
+    Route::delete('/assignments/{assignment}', [AcademicController::class, 'destroyAssignment'])->middleware('role:admin')->name('assignments.destroy');
 
     // Students & Admissions
     Route::get('/students', [StudentController::class, 'index'])->name('students');
