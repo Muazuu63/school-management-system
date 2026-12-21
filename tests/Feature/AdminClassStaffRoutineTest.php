@@ -311,5 +311,29 @@ class AdminClassStaffRoutineTest extends TestCase
             'start_time' => '08:20',
             'end_time' => '09:00',
         ]);
+
+        // Routine day view links to dedicated teacher routine page
+        $this->actingAs($admin)->get('/admin/timetable')
+            ->assertOk()
+            ->assertSee(route('admin.timetable.teacher', ['employee' => $teacher->id, 'day' => 'Saturday']), false);
+
+        // Dedicated teacher routine page loads with day filter & print option
+        $this->actingAs($admin)->get(route('admin.timetable.teacher', ['employee' => $teacher->id, 'day' => 'Saturday']))
+            ->assertOk()
+            ->assertSee('Print Routine')
+            ->assertSee('07:00 – 07:40')
+            ->assertSee('English Grammar')
+            ->assertSee('Remove');
+
+        // Super Admin can view read-only (no Remove button)
+        $superAdmin = User::query()->where('login', 'superadmin')->firstOrFail();
+        $this->actingAs($superAdmin)->get(route('admin.timetable.teacher', ['employee' => $teacher->id]))
+            ->assertOk()
+            ->assertSee('All Days')
+            ->assertDontSee('Remove');
+
+        // Student blocked
+        $student = User::query()->where('role', 'student')->firstOrFail();
+        $this->actingAs($student)->get(route('admin.timetable.teacher', ['employee' => $teacher->id]))->assertForbidden();
     }
 }

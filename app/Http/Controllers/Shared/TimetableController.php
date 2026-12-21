@@ -55,6 +55,36 @@ class TimetableController extends Controller
         ]);
     }
 
+    public function adminTeacher(Request $request, Employee $employee): View
+    {
+        $employee->loadMissing('user:id,name,login');
+
+        $selectedDay = $request->query('day');
+        if ($selectedDay && ! in_array($selectedDay, Timetable::DAYS, true)) {
+            $selectedDay = null;
+        }
+
+        $allEntries = Timetable::query()
+            ->with(['schoolClass:id,name', 'section:id,name', 'subject:id,name,code'])
+            ->where('employee_id', $employee->id)
+            ->orderBy('start_time')
+            ->get();
+
+        $countsByDay = $allEntries->groupBy('day_of_week')->map->count();
+        $entries = ($selectedDay ? $allEntries->where('day_of_week', $selectedDay) : $allEntries)
+            ->groupBy('day_of_week');
+
+        return view('admin.teacher-routine', [
+            'teacher' => $employee,
+            'days' => Timetable::DAYS,
+            'selectedDay' => $selectedDay,
+            'countsByDay' => $countsByDay,
+            'totalPeriods' => $allEntries->count(),
+            'entries' => $entries,
+            'canEdit' => ! $request->user()->hasRole('super_admin'),
+        ]);
+    }
+
     public function store(Request $request, TimetableClashService $clashes): RedirectResponse
     {
         $data = $request->validate([

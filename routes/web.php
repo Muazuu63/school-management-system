@@ -117,6 +117,7 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
     Route::put('/sections/{section}', [SectionManageController::class, 'update'])->middleware('role:admin')->name('sections.update');
     Route::delete('/sections/{section}', [SectionManageController::class, 'destroy'])->middleware('role:admin')->name('sections.destroy');
     Route::get('/timetable', [TimetableController::class, 'admin'])->name('timetable');
+    Route::get('/timetable/teacher/{employee}', [TimetableController::class, 'adminTeacher'])->name('timetable.teacher');
     Route::post('/timetable', [TimetableController::class, 'store'])->middleware('role:admin')->name('timetable.store');
     Route::post('/timetable/bulk-import', [TimetableController::class, 'bulkStore'])->middleware('role:admin')->name('timetable.bulk-import');
     Route::delete('/timetable/{timetable}', [TimetableController::class, 'destroy'])->middleware('role:admin')->name('timetable.destroy');
