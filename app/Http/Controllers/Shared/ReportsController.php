@@ -11,11 +11,126 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Services\ResultCalculatorService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ReportsController extends Controller
 {
+    public function viewAttendance(Request $request): View
+    {
+        $teacher = $this->currentTeacher($request);
+        $sections = $this->accessibleSections($teacher)
+            ->loadCount(['students' => fn ($q) => $q->where('status', 'active')]);
+
+        $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month'))
+            ? (string) $request->query('month')
+            : now()->format('Y-m');
+        [$year, $monthNum] = explode('-', $month);
+
+        $sectionIds = $sections->pluck('id');
+        $monthlySummary = [];
+
+        if ($sectionIds->isNotEmpty()) {
+            $monthRecords = Attendance::query()
+                ->whereIn('section_id', $sectionIds)
+                ->whereYear('date', (int) $year)
+                ->whereMonth('date', (int) $monthNum)
+                ->get(['section_id', 'date', 'attendance_time', 'status']);
+
+            foreach ($monthRecords->groupBy('section_id') as $secId => $recs) {
+                $total = $recs->count();
+                $present = $recs->where('status', 'present')->count();
+                $late = $recs->where('status', 'late')->count();
+                $absent = $recs->where('status', 'absent')->count();
+                $leave = $recs->where('status', 'leave')->count();
+                $sessionsCount = $recs->map(fn ($r) => $r->date->toDateString().'|'.($r->attendance_time ?: '09:00'))->unique()->count();
+                $rate = $total > 0 ? round((($present + $late) / $total) * 100, 1) : null;
+
+                $monthlySummary[(int) $secId] = [
+                    'sessions' => $sessionsCount,
+                    'present' => $present,
+                    'absent' => $absent,
+                    'late' => $late,
+                    'leave' => $leave,
+                    'rate' => $rate,
+                ];
+            }
+        }
+
+        $selectedSection = null;
+        $students = collect();
+        $sessionColumns = [];
+        $matrix = [];
+
+        if ($request->filled('section_id')) {
+            $selectedSection = Section::query()->with('schoolClass:id,name')->findOrFail($request->integer('section_id'));
+            $this->authorizeSection($teacher, $selectedSection);
+
+            $students = Student::query()
+                ->with('user:id,name')
+                ->where('section_id', $selectedSection->id)
+                ->where('status', 'active')
+                ->orderBy('roll')
+                ->get();
+
+            $records = Attendance::query()
+                ->where('section_id', $selectedSection->id)
+                ->whereYear('date', (int) $year)
+                ->whereMonth('date', (int) $monthNum)
+                ->orderBy('date')
+                ->orderBy('attendance_time')
+                ->get();
+
+            // Group sessions per date so we know which dates have multiple times
+            $sessionsByDate = [];
+            foreach ($records as $r) {
+                $dStr = $r->date->toDateString();
+                $tStr = $r->attendance_time ?: '09:00';
+                $sessionsByDate[$dStr][$tStr] = true;
+            }
+            ksort($sessionsByDate);
+
+            foreach ($sessionsByDate as $dStr => $times) {
+                ksort($times);
+                $hasMultiple = count($times) > 1;
+                foreach (array_keys($times) as $tStr) {
+                    $key = "{$dStr}|{$tStr}";
+                    $timeLabel = preg_match('/^\d{2}:\d{2}$/', $tStr)
+                        ? Carbon::createFromFormat('H:i', $tStr)->format('h:i A')
+                        : $tStr;
+
+                    $sessionColumns[] = [
+                        'key' => $key,
+                        'date' => $dStr,
+                        'time' => $tStr,
+                        'day_label' => date('d M', strtotime($dStr)),
+                        'day_short' => date('d', strtotime($dStr)),
+                        'time_label' => $timeLabel,
+                        'show_time' => $hasMultiple,
+                    ];
+                }
+            }
+
+            foreach ($records as $r) {
+                $key = $r->date->toDateString().'|'.($r->attendance_time ?: '09:00');
+                $matrix[$r->student_id][$key] = $r->status;
+            }
+        }
+
+        return view('shared.attendance-view', [
+            'sections' => $sections,
+            'monthlySummary' => $monthlySummary,
+            'selectedSection' => $selectedSection,
+            'month' => $month,
+            'students' => $students,
+            'sessionColumns' => $sessionColumns,
+            'matrix' => $matrix,
+            'isTeacher' => (bool) $teacher,
+            'canTakeAttendance' => ! $request->user()->hasRole('super_admin'),
+        ]);
+    }
+
     public function attendanceReport(Request $request): View
     {
         $teacher = $this->currentTeacher($request);
@@ -191,14 +306,21 @@ class ReportsController extends Controller
 
     private function accessibleSections(?Employee $teacher)
     {
-        $query = Section::query()->with('schoolClass:id,name')->orderBy('school_class_id')->orderBy('name');
+        $query = Section::query()->with('schoolClass:id,name,sort_order');
 
         if ($teacher) {
             $ids = $teacher->assignments()->pluck('section_id')->unique();
             $query->whereIn('id', $ids);
         }
 
-        return $query->get();
+        return $query->get()
+            ->sortBy(fn (Section $sec) => sprintf(
+                '%04d-%s-%s',
+                $sec->schoolClass?->sort_order ?? 999,
+                $sec->schoolClass?->name ?? '',
+                $sec->name
+            ))
+            ->values();
     }
 
     private function authorizeSection(?Employee $teacher, Section $section): void

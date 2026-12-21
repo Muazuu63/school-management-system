@@ -108,6 +108,7 @@ Route::middleware(['auth', 'role:super_admin,admin'])->prefix('admin')->name('ad
 
     // Attendance (Read-Only for Super Admin; Admin & Teacher can mark/update) & Timetable
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
+    Route::get('/attendance/view', [ReportsController::class, 'viewAttendance'])->name('attendance.view');
     Route::post('/attendance', [AttendanceController::class, 'store'])->middleware('role:admin')->name('attendance.store');
     Route::put('/sections/{section}', [SectionManageController::class, 'update'])->middleware('role:admin')->name('sections.update');
     Route::delete('/sections/{section}', [SectionManageController::class, 'destroy'])->middleware('role:admin')->name('sections.destroy');
@@ -197,6 +198,7 @@ Route::middleware(['auth', 'role:teacher'])->prefix('teacher')->name('teacher.')
 
     // Attendance
     Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance');
+    Route::get('/attendance/view', [ReportsController::class, 'viewAttendance'])->name('attendance.view');
     Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
     Route::get('/attendance/report', [ReportsController::class, 'attendanceReport'])->name('attendance.report');
 

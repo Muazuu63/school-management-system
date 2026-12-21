@@ -64,7 +64,8 @@
                     ['label' => 'Students', 'route' => 'admin.students', 'active' => 'admin.students*', 'icon' => 'cap', 'badge' => 0],
                     ['label' => 'Promotions & History', 'route' => 'admin.promotions', 'active' => 'admin.promotions*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Classes & Staff', 'route' => 'admin.academics', 'active' => 'admin.academics*', 'icon' => 'users', 'badge' => 0],
-                    ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance*', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'View Attendance', 'route' => 'admin.attendance.view', 'active' => 'admin.attendance.view', 'icon' => 'chart', 'badge' => 0],
                     ['label' => 'Homework', 'route' => 'admin.homework', 'active' => 'admin.homework*', 'icon' => 'book', 'badge' => 0],
                     ['label' => 'Timetable', 'route' => 'admin.timetable', 'active' => 'admin.timetable*', 'icon' => 'calendar', 'badge' => 0],
                     ['label' => 'Exams & Approval', 'route' => 'admin.exams', 'active' => 'admin.exams*', 'icon' => 'chart', 'badge' => $submittedMarksCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
@@ -96,7 +97,8 @@
                     ['label' => 'Remove Students', 'route' => 'admin.students.remove', 'active' => 'admin.students.remove', 'icon' => 'trash', 'badge' => 0],
                     ['label' => 'Promotions & History', 'route' => 'admin.promotions', 'active' => 'admin.promotions*', 'icon' => 'users', 'badge' => 0],
                     ['label' => 'Classes & Staff', 'route' => 'admin.academics', 'active' => 'admin.academics*', 'icon' => 'users', 'badge' => 0],
-                    ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance*', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'Attendance', 'route' => 'admin.attendance', 'active' => 'admin.attendance', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'View Attendance', 'route' => 'admin.attendance.view', 'active' => 'admin.attendance.view', 'icon' => 'chart', 'badge' => 0],
                     ['label' => 'Homework', 'route' => 'admin.homework', 'active' => 'admin.homework*', 'icon' => 'book', 'badge' => 0],
                     ['label' => 'Timetable', 'route' => 'admin.timetable', 'active' => 'admin.timetable*', 'icon' => 'calendar', 'badge' => 0],
                     ['label' => 'Exams & Approval', 'route' => 'admin.exams', 'active' => 'admin.exams*', 'icon' => 'chart', 'badge' => $submittedMarksCount, 'badgeClass' => 'bg-amber-100 text-amber-800'],
@@ -130,6 +132,7 @@
                 ],
                 'Attendance' => [
                     ['label' => 'Take Attendance', 'route' => 'teacher.attendance', 'active' => 'teacher.attendance', 'icon' => 'check', 'badge' => 0],
+                    ['label' => 'View Attendance', 'route' => 'teacher.attendance.view', 'active' => 'teacher.attendance.view', 'icon' => 'chart', 'badge' => 0],
                 ],
                 'Homework' => [
                     ['label' => 'Homework & Submission', 'route' => 'teacher.homework', 'active' => 'teacher.homework*', 'icon' => 'book', 'badge' => 0],
