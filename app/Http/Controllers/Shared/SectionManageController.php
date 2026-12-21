@@ -106,20 +106,56 @@ class SectionManageController extends Controller
                 Timetable::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
                 TeacherAssignment::query()->where('section_id', $section->id)->update(['school_class_id' => $targetClass->id]);
 
-                // If old class has no remaining sections, sync its subjects into target class so Subject List stays updated
-                if ($oldClass->sections()->count() === 0) {
-                    $existingCodes = Subject::query()
+                // Sync subjects referenced by this section's assignments/timetables so Subject List stays aligned
+                $oldClassHasStudents = $oldClass->students()->exists();
+                $oldClassNoSections = $oldClass->sections()->count() === 0;
+
+                if ($oldClassNoSections || ! $oldClassHasStudents) {
+                    $existingByCode = Subject::query()
                         ->where('school_class_id', $targetClass->id)
-                        ->pluck('code')
-                        ->map(fn ($code) => strtoupper((string) $code))
-                        ->all();
+                        ->get()
+                        ->keyBy(fn (Subject $s) => strtoupper($s->code));
 
                     $oldSubjects = Subject::query()->where('school_class_id', $oldClass->id)->get();
                     foreach ($oldSubjects as $subject) {
-                        if (! in_array(strtoupper($subject->code), $existingCodes, true)) {
+                        $codeKey = strtoupper($subject->code);
+                        if ($existingByCode->has($codeKey)) {
+                            $targetSub = $existingByCode->get($codeKey);
+                            TeacherAssignment::query()->where('section_id', $section->id)->where('subject_id', $subject->id)->update(['subject_id' => $targetSub->id]);
+                            Timetable::query()->where('section_id', $section->id)->where('subject_id', $subject->id)->update(['subject_id' => $targetSub->id]);
+                        } else {
                             $subject->update(['school_class_id' => $targetClass->id]);
-                            $existingCodes[] = strtoupper($subject->code);
+                            $existingByCode->put($codeKey, $subject);
                         }
+                    }
+                } else {
+                    $referencedSubIds = TeacherAssignment::query()
+                        ->where('section_id', $section->id)
+                        ->whereNotNull('subject_id')
+                        ->pluck('subject_id')
+                        ->unique();
+
+                    foreach ($referencedSubIds as $subId) {
+                        $oldSub = Subject::query()->where('id', $subId)->where('school_class_id', $oldClass->id)->first();
+                        if (! $oldSub) {
+                            continue;
+                        }
+                        $targetSub = Subject::query()
+                            ->where('school_class_id', $targetClass->id)
+                            ->whereRaw('UPPER(code) = ?', [strtoupper($oldSub->code)])
+                            ->first();
+                        if (! $targetSub) {
+                            $targetSub = Subject::query()->create([
+                                'school_class_id' => $targetClass->id,
+                                'name' => $oldSub->name,
+                                'code' => $oldSub->code,
+                                'full_marks' => $oldSub->full_marks,
+                                'pass_marks' => $oldSub->pass_marks,
+                                'is_optional' => $oldSub->is_optional,
+                            ]);
+                        }
+                        TeacherAssignment::query()->where('section_id', $section->id)->where('subject_id', $oldSub->id)->update(['subject_id' => $targetSub->id]);
+                        Timetable::query()->where('section_id', $section->id)->where('subject_id', $oldSub->id)->update(['subject_id' => $targetSub->id]);
                     }
                 }
 

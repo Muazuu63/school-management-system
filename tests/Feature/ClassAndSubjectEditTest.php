@@ -213,4 +213,38 @@ class ClassAndSubjectEditTest extends TestCase
             ->assertOk()
             ->assertSee('ICT Sync Test');
     }
+
+    public function test_moving_section_when_old_class_has_empty_sibling_section_syncs_subjects_and_keeps_lists_matching(): void
+    {
+        $teacher = User::query()->where('login', 'T1001')->firstOrFail();
+        $sec6A = Section::query()->where('name', 'A')->whereHas('schoolClass', fn ($q) => $q->where('name', 'Class 6'))->firstOrFail();
+        $oldClassId = $sec6A->school_class_id;
+
+        // Clear Class 6 - B students so Class 6 - B is an empty sibling section (mirrors real scenario)
+        $sec6B = Section::query()->where('name', 'B')->where('school_class_id', $oldClassId)->firstOrFail();
+        \App\Models\Student::query()->where('section_id', $sec6B->id)->delete();
+
+        // Move Class 6 - A -> Class 10 (new class)
+        $this->actingAs($teacher)->put("/teacher/sections/{$sec6A->id}", [
+            'class_name' => '10',
+            'section_name' => 'None',
+            'redirect_to' => 'classes',
+        ])->assertRedirect(route('teacher.classes'));
+
+        // Forget flash message so we check actual class cards, not "Updated Class 6 -> Class 10."
+        session()->forget('ok');
+
+        // Class List, Subject List, Student List, Exam Schedule MUST show Class 10 and NOT ghost Class 6
+        foreach (['/teacher/classes', '/teacher/subjects', '/teacher/students', '/teacher/exams'] as $url) {
+            $this->actingAs($teacher)->get($url)
+                ->assertOk()
+                ->assertSee('Class 10')
+                ->assertDontSee('Class 6');
+        }
+
+        $sec6A->refresh();
+        $this->actingAs($teacher)->get("/teacher/subjects?class_id={$sec6A->school_class_id}")
+            ->assertOk()
+            ->assertSee('Mathematics');
+    }
 }

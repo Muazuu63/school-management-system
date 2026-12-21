@@ -37,16 +37,35 @@ class TeacherPortalController extends Controller
         $assignedSections = $this->assignedSections($teacher);
         $sectionsByClass = $assignedSections->groupBy('school_class_id');
 
+        // Always build Subject List's classes strictly from Class List's assigned sections
+        // so Class List, Subject List, Student List & Exam Schedule always match 1:1.
+        $classes = $assignedSections->pluck('schoolClass')
+            ->filter()
+            ->unique('id')
+            ->sortBy(fn ($cls) => sprintf('%04d-%s', $cls->sort_order ?? 999, $cls->name))
+            ->values();
+
+        $allowedClassIds = $classes->pluck('id');
+
         $assignments = $teacher
             ? $teacher->assignments()->with(['schoolClass:id,name', 'section:id,name', 'subject'])->get()
             : collect();
 
-        $specificSubjectIds = $assignments->pluck('subject_id')->filter()->unique();
-        $classTeacherClassIds = $assignments->where('is_class_teacher', true)->pluck('school_class_id')->unique();
+        $specificSubjectIds = $assignments
+            ->whereIn('school_class_id', $allowedClassIds)
+            ->pluck('subject_id')
+            ->filter()
+            ->unique();
+        $classTeacherClassIds = $assignments
+            ->where('is_class_teacher', true)
+            ->whereIn('school_class_id', $allowedClassIds)
+            ->pluck('school_class_id')
+            ->unique();
 
-        $allSubjects = ($specificSubjectIds->isNotEmpty() || $classTeacherClassIds->isNotEmpty())
+        $allSubjects = ($allowedClassIds->isNotEmpty() && ($specificSubjectIds->isNotEmpty() || $classTeacherClassIds->isNotEmpty()))
             ? Subject::query()
                 ->with('schoolClass:id,name')
+                ->whereIn('school_class_id', $allowedClassIds)
                 ->where(function ($q) use ($specificSubjectIds, $classTeacherClassIds) {
                     if ($specificSubjectIds->isNotEmpty()) {
                         $q->orWhereIn('id', $specificSubjectIds);
@@ -59,14 +78,6 @@ class TeacherPortalController extends Controller
                 ->orderBy('name')
                 ->get()
             : collect();
-
-        // Build unique class cards (from assigned sections or assigned subjects)
-        $classes = $assignedSections->pluck('schoolClass')
-            ->merge($allSubjects->pluck('schoolClass'))
-            ->filter()
-            ->unique('id')
-            ->sortBy(fn ($cls) => sprintf('%04d-%s', $cls->sort_order ?? 999, $cls->name))
-            ->values();
 
         $subjectsCountByClass = $allSubjects->groupBy('school_class_id')->map->count();
 
